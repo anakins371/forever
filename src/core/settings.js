@@ -38,7 +38,7 @@ export const COMPACT_LAYOUT = {
 
 export function defaults() {
   return {
-    quality: 'MEDIO', fps: 60, shadows: true, particles: 1, effects: 1, autoDetected: false,
+    quality: 'MEDIO', perfMode: false, fps: 60, shadows: true, particles: 1, effects: 1, autoDetected: false,
     sensitivity: 1, invertCam: false, autoCam: true, autoTarget: true, lockOn: true, aimAssist: 0.6,
     vibration: true, music: 0.7, sfx: 0.8, voice: 0.6,
     difficulty: 'NORMAL', textSpeed: 1, screenShake: 1,
@@ -57,16 +57,19 @@ export function loadSettings() {
 export function saveSettings() { try { localStorage.setItem(KEY, JSON.stringify(game.settings)); } catch (e) { /* storage full */ } }
 export function setSetting(k, v) { game.settings[k] = v; saveSettings(); applySettings(); events.emit('settings', { k, v }); }
 
-export function q() { const base = QUALITY[game.settings.quality] || QUALITY.MEDIO; const s = game.settings; return { ...base, fps: s.fps, shadows: s.shadows && base.shadows !== undefined ? s.shadows : base.shadows, particles: base.particles * s.particles, effects: base.effects * s.effects }; }
+const PERF = { particles: 0.35, lights: 8, lightGlow: false, shadows: true, rain: 0.35, fog: false, effects: 0.6, reflections: false, anim: false };
+export function q() { const s = game.settings; if (s.perfMode) return { ...PERF, fps: s.fps, particles: PERF.particles * s.particles, effects: PERF.effects * s.effects, shadows: s.shadows };
+  const base = QUALITY[s.quality] || QUALITY.MEDIO; return { ...base, fps: s.fps, shadows: s.shadows && base.shadows !== undefined ? s.shadows : base.shadows, particles: base.particles * s.particles, effects: base.effects * s.effects }; }
 
 export function applySettings() {
   const s = game.settings; const root = document.documentElement.style;
   root.setProperty('--hud-op', s.hudOpacity);
   root.setProperty('--ctl-op', s.ctlOpacity);
   root.setProperty('--btn-scale', s.btnScale);
+  document.body.classList.toggle('perf', !!s.perfMode);
 }
 export function applyQualityPreset(name) {
   const p = QUALITY[name]; if (!p) return;
-  Object.assign(game.settings, { quality: name, fps: p.fps, shadows: p.shadows, particles: 1, effects: 1 });
+  Object.assign(game.settings, { quality: name, fps: p.fps, shadows: p.shadows, particles: 1, effects: 1, perfMode: name === 'BAIXO' });
   saveSettings(); applySettings(); events.emit('settings', { k: 'quality', v: name });
 }

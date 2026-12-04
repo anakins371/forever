@@ -4,7 +4,9 @@ RPG de ação, investigação e narrativa em **pixel art**, feito **para celular
 Gui atravessa a cidade para encontrar Fê, sequestrada no meio do pedido de casamento. A história tem 8 capítulos e um epílogo: o pedido interrompido, o pedido de verdade e o casamento, tudo no mesmo lugar.
 
 - HTML5 Canvas + JavaScript puro (módulos ES), **sem dependências** em tempo de execução
-- Arte dos personagens, cenários e luz **gerada no código**; música e efeitos sonoros **sintetizados em tempo real** (WebAudio)
+- **Gui e Fê desenhados à mão** (folha de sprites em `assets/img/spr_*.png`), em HD: as roupas e poses (ataque, bloqueio, esquiva, ajoelhar...) são geradas a partir dessa arte
+- Cenários, NPCs e luz **gerados no código** em alta definição (2x); música e efeitos sonoros **sintetizados em tempo real** (WebAudio)
+- **Modo Qualidade** (HD, luz completa) e **Modo Desempenho** (resolução menor, menos efeitos, 30 FPS) em Configurações → Gráficos
 - Download pequeno: cerca de 1 MB, incluindo os retratos e as artes dos capítulos
 - Funciona offline como PWA e vira app nativo com **Capacitor**
 
@@ -50,7 +52,7 @@ O jogo também tenta travar a orientação sozinho (`screen.orientation.lock`). 
 | Skins | Casual, Formal, Urbano, Investigador, Sombrio, Especial e Casamento. Só visuais |
 | Save | 3 slots + salvamento automático (missões, chefes, capítulos, viagens, app em segundo plano). Soma de verificação + cópia de segurança. Nada é apagado sem confirmação dupla |
 | Mobile | Joystick flutuante, botões grandes e um botão de interação que muda de nome (CONVERSAR/INVESTIGAR/ABRIR/PEGAR...). **Editor de HUD** (mover, redimensionar, opacidade; predefinições PADRÃO/COMPACTO/CUSTOMIZADO), vibração, câmera por arrasto |
-| Desempenho | "ANALISANDO DISPOSITIVO..." na primeira vez, qualidade BAIXO/MÉDIO/ALTO/ULTRA, 30/60 FPS, economia de bateria quando o jogador fica parado, pool de objetos, sprites em cache |
+| Desempenho | **Modo Desempenho** (resolução 1x, menos luzes e partículas, sem brilho e reflexos), "ANALISANDO DISPOSITIVO..." na primeira vez (aparelhos fracos já começam no modo desempenho), qualidade BAIXO/MÉDIO/ALTO/ULTRA, 30/60 FPS, economia de bateria quando o jogador fica parado, pool de objetos, sprites em cache |
 | Dificuldade | NORMAL / DIFÍCIL / PESADELO: mudam a agressividade da IA, os avisos de ataque, o tamanho dos grupos, a esquiva dos inimigos, padrões extras dos chefes e os recursos, não só a vida |
 
 ## Estrutura
@@ -58,7 +60,7 @@ O jogo também tenta travar a orientação sozinho (`screen.orientation.lock`). 
 ```
 src/
   core/      game, state machine, input (touch), camera, audio, save, settings, device
-  art/       sprites (personagens), tiles, props
+  art/       hd (render HD + sprites do Gui/Fê), sprites (NPCs), tiles, props
   world/     region (mapa/colisão/render), spawner, lighting/weather, fx
   entities/  player, enemy, boss, npc, projectile
   systems/   combat, progression, inventory, quests, investigation, dialogue, cutscene, skins, flow

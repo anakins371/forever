@@ -1,5 +1,6 @@
 // Procedural 16x16 tile textures per region theme, baked once per region into a static layer.
 import { rng, shade, makeCanvas, hashStr } from '../core/util.js';
+import { game } from '../core/game.js';
 
 export const T = 16;
 export const THEMES = {
@@ -113,15 +114,129 @@ export function drawTile(x, th, code, tx, ty, nb) {
 
 export function bakeLayer(region) {
   const th = { ...THEMES[region.def.theme], name: region.id };
-  const W = region.w * T, H = region.h * T; const [c, x] = makeCanvas(W, H);
-  const sol = (i, j) => (i < 0 || j < 0 || i >= region.w || j >= region.h ? true : SOLID.has(region.tiles[j * region.w + i]) && region.tiles[j * region.w + i] !== TILE.WATER);
-  for (let j = 0; j < region.h; j++) for (let i = 0; i < region.w; i++) {
-    const code = region.tiles[j * region.w + i];
-    const nb = { downSolid: sol(i, j + 1), upSolid: sol(i, j - 1), leftSolid: sol(i - 1, j), rightSolid: sol(i + 1, j), upWater: j > 0 && region.tiles[(j - 1) * region.w + i] === TILE.WATER, roadLine: region.def.roadLines };
-    drawTile(x, th, code, i, j, nb);
+  const k = game.rs >= 2 ? 2 : 1;
+  const W = region.w * T, H = region.h * T; const [c, x] = makeCanvas(W * k, H * k);
+  const at = (i, j) => (i < 0 || j < 0 || i >= region.w || j >= region.h ? TILE.VOID : region.tiles[j * region.w + i]);
+  const sol = (i, j) => (i < 0 || j < 0 || i >= region.w || j >= region.h ? true : SOLID.has(at(i, j)) && at(i, j) !== TILE.WATER);
+  const nbOf = (i, j) => ({ downSolid: sol(i, j + 1), upSolid: sol(i, j - 1), leftSolid: sol(i - 1, j), rightSolid: sol(i + 1, j), upWater: j > 0 && at(i, j - 1) === TILE.WATER, roadLine: region.def.roadLines, at });
+  x.setTransform(k, 0, 0, k, 0, 0);
+  for (let j = 0; j < region.h; j++) for (let i = 0; i < region.w; i++) drawTile(x, th, at(i, j), i, j, nbOf(i, j));
+  if (k === 2) { x.setTransform(1, 0, 0, 1, 0, 0); for (let j = 0; j < region.h; j++) for (let i = 0; i < region.w; i++) hdTile(x, th, at(i, j), i, j, nbOf(i, j)); }
+  // ambient occlusion under walls (soft gradient in HD)
+  x.setTransform(k, 0, 0, k, 0, 0);
+  for (let j = 1; j < region.h; j++) for (let i = 0; i < region.w; i++) {
+    if (sol(i, j) || !sol(i, j - 1)) continue;
+    for (let s = 0; s < 4; s++) { x.fillStyle = `rgba(0,0,0,${0.34 - s * 0.08})`; x.fillRect(i * T, j * T + s, T, 1); }
   }
-  // ambient occlusion under walls
-  x.fillStyle = 'rgba(0,0,0,.28)';
-  for (let j = 1; j < region.h; j++) for (let i = 0; i < region.w; i++) { if (!sol(i, j) && sol(i, j - 1)) x.fillRect(i * T, j * T, T, 3); }
-  return c;
+  x.setTransform(1, 0, 0, 1, 0, 0); c.hd = k; return c;
+}
+
+// ---------------------------------------------------------------- HD detail pass (32x32 per tile, drawn after the 2x base)
+const HT = 32;
+function hdTile(x, th, code, tx, ty, nb) {
+  const r = rng(hashStr((th.name || 't') + 'hd') ^ (tx * 83492791) ^ (ty * 2654435761));
+  const ox = tx * HT, oy = ty * HT; const P = (px, py, w, h, col) => { x.fillStyle = col; x.fillRect(px, py, w, h); };
+  const noise = (base, n, amt) => { for (let i = 0; i < n; i++) P(ox + Math.floor(r() * HT), oy + Math.floor(r() * HT), 1, 1, shade(base, (r() < 0.5 ? -1 : 1) * amt)); };
+  switch (code) {
+    case TILE.PATH: pavers(x, th, tx, ty, nb, P); break;
+    case TILE.FLOOR: {
+      if (th.wallKind === 'building' || th.wallKind === 'house') sidewalk(x, th, tx, ty, P, r);
+      else if (th.wallKind === 'manor') { noise(th.floor, 18, 0.06); P(ox, oy, HT, 1, shade(th.floor, 0.2)); P(ox, oy, 1, HT, shade(th.floor, 0.1)); if (r() < 0.3) { x.strokeStyle = 'rgba(255,255,255,.06)'; x.beginPath(); x.moveTo(ox + r() * 32, oy); x.lineTo(ox + r() * 32, oy + 32); x.stroke(); } }
+      else if (th.grassy) { noise(th.floor, 40, 0.1); dirt(x, th.floor, ox, oy, r, P); }
+      else noise(th.floor, 34, 0.09);
+      break;
+    }
+    case TILE.FLOOR2: grass(x, th, ox, oy, r, P); break;
+    case TILE.ROAD: {
+      if (th.dock) { noise(th.floor2, 30, 0.08); for (let i = 0; i < 4; i++) { P(ox, oy + i * 8 + 7, HT, 1, shade(th.floor2, -0.35)); P(ox, oy + i * 8, HT, 1, shade(th.floor2, 0.1)); if (r() < 0.5) P(ox + Math.floor(r() * 28), oy + i * 8 + 3, 2, 2, shade(th.floor2, -0.45)); } break; }
+      if (th.wallKind === 'tunnel') break;
+      noise(th.road, 70, 0.12);
+      if (r() < 0.14) { x.fillStyle = shade(th.road, -0.35); let cx = ox + r() * 32, cy = oy + r() * 32; for (let i = 0; i < 10; i++) { x.fillRect(Math.floor(cx), Math.floor(cy), 1, 1); cx += r() * 2 - 0.6; cy += r() * 2 - 1; } }
+      if (nb.roadLine && ty % 2 === 0) { P(ox + 8, oy + 14, 16, 4, '#a89c68'); P(ox + 8, oy + 14, 16, 1, '#cfc38c'); P(ox + 8, oy + 17, 16, 1, '#7a7050'); }
+      break;
+    }
+    case TILE.WATER: {
+      for (let i = 0; i < 4; i++) { const ly = oy + 4 + Math.floor(r() * 26), lx = ox + Math.floor(r() * 22); P(lx, ly, 4 + Math.floor(r() * 7), 1, shade(th.water, 0.18)); P(lx + 2, ly + 1, 3, 1, shade(th.water, -0.2)); }
+      if (r() < 0.3) P(ox + Math.floor(r() * 30), oy + Math.floor(r() * 30), 1, 1, '#9ab4e8');
+      if (!nb.upWater && !SOLID.has(nb.at(tx, ty - 1))) { P(ox, oy, HT, 2, shade(th.water, 0.35)); P(ox, oy + 2, HT, 1, '#c8d8ff'); }
+      break;
+    }
+    case TILE.WALL: case TILE.WALL2: {
+      const front = !nb.downSolid; const kind = code === TILE.WALL ? th.wallKind : 'fence';
+      if (kind === 'hedge') { hedge(x, th, ox, oy, front, r, P); break; }
+      const top = code === TILE.WALL ? th.wallTop : shade(th.wall2, -0.2); const col = code === TILE.WALL ? th.wall : th.wall2;
+      // roof texture
+      for (let i = 0; i < 24; i++) P(ox + Math.floor(r() * HT), oy + Math.floor(r() * (front ? 8 : HT)), 2, 1, shade(top, r() < 0.5 ? 0.1 : -0.12));
+      if (!nb.upSolid) { P(ox, oy, HT, 1, shade(top, 0.4)); P(ox, oy + 1, HT, 1, shade(top, 0.15)); }
+      if (front) {
+        const fy = oy + 8;
+        if (kind === 'building' || kind === 'house' || kind === 'manor' || kind === 'ruin') {
+          const win = (tx + ty) % 2 === 0 && kind !== 'ruin';
+          x.fillStyle = 'rgba(0,0,0,.22)';
+          for (let row = 0; row < 6; row++) { const yy = fy + 2 + row * 4; x.fillRect(ox, yy, HT, 1); for (let b = ((row + tx) % 2) * 4; b < HT; b += 8) x.fillRect(ox + b, yy - 3, 1, 3); }
+          x.fillStyle = 'rgba(255,255,255,.06)'; for (let row = 0; row < 6; row++) x.fillRect(ox, fy + 3 + row * 4, HT, 1);
+          if (win) { // redraw window crisp: frame, sill, reflections
+            P(ox + 7, fy + 5, 18, 14, '#0b0a10'); const lit = r() < (kind === 'manor' ? 0.6 : 0.45);
+            const g = x.createLinearGradient(0, fy + 6, 0, fy + 18); if (lit) { g.addColorStop(0, '#ffe2a0'); g.addColorStop(1, '#d88a3a'); } else { g.addColorStop(0, '#2a3a5c'); g.addColorStop(1, '#141c30'); }
+            x.fillStyle = g; x.fillRect(ox + 8, fy + 6, 16, 12); P(ox + 15, fy + 6, 2, 12, '#0b0a10'); P(ox + 8, fy + 11, 16, 1, '#0b0a10');
+            P(ox + 9, fy + 7, 3, 1, lit ? '#fff6d8' : '#5a7ab0'); P(ox + 9, fy + 8, 1, 2, lit ? '#fff6d8' : '#5a7ab0');
+            P(ox + 6, fy + 19, 20, 2, shade(col, 0.3)); P(ox + 6, fy + 21, 20, 1, '#0b0a10');
+            if (lit) { x.fillStyle = 'rgba(255,200,120,.12)'; x.fillRect(ox + 4, fy + 21, 24, 4); }
+          }
+        } else if (kind === 'metal') { for (let i = 0; i < 8; i++) { P(ox + i * 4 + 1, fy + 1, 1, 23, shade(col, 0.18)); P(ox + i * 4 + 3, fy + 1, 1, 23, shade(col, -0.28)); } P(ox, fy + 22, HT, 2, 'rgba(90,40,20,.35)'); for (let i = 0; i < 6; i++) P(ox + Math.floor(r() * 30), fy + 14 + Math.floor(r() * 10), 1, 2, 'rgba(120,60,30,.5)'); }
+        else if (kind === 'tunnel') { for (let i = 0; i < 20; i++) P(ox + Math.floor(r() * 32), fy + Math.floor(r() * 24), 2, 1, shade(col, r() < 0.5 ? 0.12 : -0.15)); if (r() < 0.2) { P(ox + 10, fy + 2, 1, 22, 'rgba(60,90,70,.4)'); } }
+        else if (kind === 'fence') { for (let i = 0; i < 8; i += 2) { P(ox + i * 4 + 2, fy, 1, 24, shade(col, 0.3)); } P(ox, fy + 4, HT, 1, shade(col, 0.25)); P(ox, fy + 16, HT, 1, shade(col, 0.25)); }
+        P(ox, oy + 30, HT, 2, 'rgba(0,0,0,.35)');
+      }
+      break;
+    }
+  }
+}
+function pavers(x, th, tx, ty, nb, P) {
+  const ox = tx * HT, oy = ty * HT; x.save(); x.beginPath(); x.rect(ox, oy, HT, HT); x.clip();
+  const base = th.path, grout = shade(base, -0.42);
+  P(ox, oy, HT, HT, grout);
+  {
+    const gy = ty, y = oy, off = (gy % 2) * 16;
+    for (let n = Math.floor((ox - off) / 32) - 1; n <= Math.floor((ox + HT - off) / 32) + 1; n++) {
+      const sx = off + n * 32; if (sx + 32 < ox || sx > ox + HT) continue;
+      const rr = rng(hashStr(th.name + 'pv') ^ (gy * 7919) ^ (n * 104729)); const tint = shade(base, (rr() - 0.5) * 0.16);
+      P(sx + 1, y + 1, 30, 30, tint);
+      P(sx + 1, y + 1, 30, 1, shade(tint, 0.24)); P(sx + 1, y + 2, 1, 29, shade(tint, 0.12)); P(sx + 2, y + 2, 28, 1, shade(tint, 0.08));
+      P(sx + 1, y + 30, 30, 1, shade(tint, -0.3)); P(sx + 30, y + 2, 1, 28, shade(tint, -0.18)); P(sx + 2, y + 29, 28, 1, shade(tint, -0.12));
+      for (let i = 0; i < 14; i++) P(sx + 3 + Math.floor(rr() * 26), y + 3 + Math.floor(rr() * 26), 1 + Math.floor(rr() * 2), 1, shade(tint, (rr() - 0.5) * 0.28));
+      if (rr() < 0.14) { x.fillStyle = shade(tint, -0.4); let cx = sx + 6 + rr() * 18, cy = y + 3; for (let i = 0; i < 16; i++) { x.fillRect(Math.floor(cx), Math.floor(cy), 1, 1); cx += rr() * 2 - 1; cy += 1.3; } }
+      if (th.grassy && rr() < 0.2) { const mx = rr() < 0.5 ? sx + 1 : sx + 26, my = y + (rr() < 0.5 ? 1 : 25); for (let i = 0; i < 6; i++) P(mx + Math.floor(rr() * 5), my + Math.floor(rr() * 5), 1, 1, i % 2 ? '#3e6238' : '#2a4a2c'); }
+    }
+  }
+  x.restore();
+  // grass spilling over the edges
+  const g = THEMES.mirante.floor2; const gc = th.floor2 || g;
+  const edge = (dx, dy) => nb.at(tx + dx, ty + dy) === TILE.FLOOR2;
+  const r = rng(tx * 31 + ty * 17 + 5);
+  const tufts = (x0, y0, w, h) => { for (let i = 0; i < 12; i++) { const px = x0 + Math.floor(r() * w), py = y0 + Math.floor(r() * h); P(px, py, 1, 2 + Math.floor(r() * 2), r() < 0.5 ? shade(gc, 0.18) : shade(gc, -0.1)); } };
+  if (edge(0, -1)) { P(ox, oy, HT, 2, 'rgba(0,0,0,.25)'); tufts(ox, oy - 1, HT, 3); }
+  if (edge(0, 1)) tufts(ox, oy + 29, HT, 3);
+  if (edge(-1, 0)) tufts(ox - 1, oy, 3, HT);
+  if (edge(1, 0)) tufts(ox + 29, oy, 3, HT);
+}
+function sidewalk(x, th, tx, ty, P, r) {
+  const ox = tx * HT, oy = ty * HT; const b = th.floor;
+  for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { const t = shade(b, (r() - 0.5) * 0.08); P(ox + i * 16, oy + j * 16, 16, 16, t); P(ox + i * 16, oy + j * 16, 16, 1, shade(t, 0.14)); P(ox + i * 16, oy + j * 16, 1, 16, shade(t, 0.06)); P(ox + i * 16, oy + j * 16 + 15, 16, 1, shade(t, -0.3)); P(ox + i * 16 + 15, oy + j * 16, 1, 16, shade(t, -0.2)); }
+  for (let i = 0; i < 16; i++) P(ox + Math.floor(r() * 32), oy + Math.floor(r() * 32), 1, 1, shade(b, (r() - 0.5) * 0.3));
+  if (r() < 0.08) { x.fillStyle = 'rgba(0,0,0,.25)'; x.beginPath(); x.ellipse(ox + 16, oy + 18, 8 + r() * 5, 3 + r() * 2, 0, 0, 7); x.fill(); }
+}
+function dirt(x, base, ox, oy, r, P) { for (let i = 0; i < 5; i++) { const px = ox + Math.floor(r() * 30), py = oy + Math.floor(r() * 30); P(px, py, 2, 1, shade(base, 0.18)); P(px, py + 1, 2, 1, shade(base, -0.25)); } }
+function grass(x, th, ox, oy, r, P) {
+  const g = th.floor2; const l1 = shade(g, 0.16), l2 = shade(g, 0.3), d1 = shade(g, -0.2), d2 = shade(g, -0.35);
+  for (let i = 0; i < 26; i++) { const px = ox + Math.floor(r() * 31), py = oy + Math.floor(r() * 29); const h = 2 + Math.floor(r() * 3); const c = r(); P(px, py, 1, h, c < 0.35 ? d1 : c < 0.75 ? l1 : d2); if (c >= 0.35 && c < 0.75) P(px, py, 1, 1, l2); }
+  for (let i = 0; i < 3; i++) { const px = ox + Math.floor(r() * 28), py = oy + Math.floor(r() * 28); P(px, py, 3, 1, d1); P(px + 1, py - 1, 1, 1, l1); }
+  const fl = th.warm ? 0.3 : 0.07;
+  if (r() < fl) { const px = ox + 3 + Math.floor(r() * 24), py = oy + 3 + Math.floor(r() * 24); const c = (th.warm ? ['#ffd2e2', '#ffffff', '#f4a6c4'] : ['#e86a9a', '#f2d06b', '#b9a2ff', '#ffffff'])[Math.floor(r() * 4) % (th.warm ? 3 : 4)]; P(px - 1, py, 3, 1, c); P(px, py - 1, 1, 3, c); P(px, py, 1, 1, '#ffe27a'); P(px, py + 2, 1, 2, d1); }
+}
+function hedge(x, th, ox, oy, front, r, P) {
+  const top = th.wallTop; const l = shade(top, 0.22), ll = shade(top, 0.38), d = shade(top, -0.25);
+  for (let i = 0; i < 34; i++) { const px = ox + Math.floor(r() * 30), py = oy + Math.floor(r() * (front ? 20 : 30)); P(px, py + 1, 3, 2, d); P(px, py, 3, 1, l); P(px, py, 1, 1, ll); }
+  if (front) { P(ox, oy + 22, HT, 8, shade(top, -0.38)); for (let i = 0; i < 8; i++) { const px = ox + i * 4 + Math.floor(r() * 2); P(px, oy + 20, 3, 3, shade(top, -0.18)); P(px, oy + 20, 2, 1, shade(top, 0.05)); } for (let i = 0; i < 10; i++) P(ox + Math.floor(r() * 31), oy + 24 + Math.floor(r() * 5), 1, 1, shade(top, -0.5)); P(ox, oy + 30, HT, 2, 'rgba(0,0,0,.4)'); }
+  if (th.warm && r() < 0.5) for (let i = 0; i < 3; i++) { const px = ox + Math.floor(r() * 28), py = oy + Math.floor(r() * 18); P(px, py, 2, 2, r() < 0.5 ? '#ffd0e0' : '#fff'); P(px, py, 1, 1, '#ffffff'); }
 }

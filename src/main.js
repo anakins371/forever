@@ -1,5 +1,7 @@
 // FOREVER TOGETHER — boot + main loop (fixed virtual pixel resolution, FPS cap, battery saving, hitstop/slow-mo).
 import { game } from './core/game.js';
+import { events } from './core/events.js';
+import { loadHeroArt } from './art/hd.js';
 import { StateMachine, S } from './core/state.js';
 import { loadSettings, q, saveSettings, applyQualityPreset } from './core/settings.js';
 import { initInput, pollInput, input } from './core/input.js';
@@ -23,8 +25,12 @@ game.canvas = canvas; game.ctx = ctx; game.state = new StateMachine();
 function resize() {
   const W = innerWidth, H = innerHeight; const vh = H < 380 ? 208 : H < 520 ? 224 : 240;
   game.vh = vh; game.vw = Math.max(320, Math.round((vh * W) / Math.max(1, H)));
-  canvas.width = game.vw; canvas.height = game.vh; ctx.imageSmoothingEnabled = false;
+  const rs = game.settings && game.settings.perfMode ? 1 : 2;
+  const rsChanged = rs !== game.rs; game.rs = rs;
+  canvas.width = game.vw * rs; canvas.height = game.vh * rs; ctx.imageSmoothingEnabled = false;
+  if (rsChanged && game.region) game.region.rebake();
 }
+events.on('settings', ({ k }) => { if (k === 'perfMode' || k === 'quality') resize(); });
 addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 200));
 
 // ---------------------------------------------------------------- loop
@@ -53,6 +59,7 @@ function update(dt) {
 }
 function render() {
   const W = game.vw, H = game.vh;
+  ctx.setTransform(game.rs, 0, 0, game.rs, 0, 0); ctx.imageSmoothingEnabled = false;
   if (game.region && game.player) {
     const cx = camera.rx, cy = camera.ry;
     game.region.render(ctx);
@@ -72,7 +79,7 @@ function render() {
 
 // ---------------------------------------------------------------- boot
 async function boot() {
-  resize(); loadSettings(); initInput(); hud.init(); initQuests(); initFlow(); initStory();
+  loadSettings(); resize(); await loadHeroArt(); initInput(); hud.init(); initQuests(); initFlow(); initStory();
   // orientation lock where supported (installed PWA / Capacitor)
   try { await screen.orientation?.lock?.('landscape'); } catch (e) { /* not allowed in browser tab */ }
   weather.set(0.5, 0.4);

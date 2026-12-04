@@ -4,6 +4,7 @@ import { events } from './events.js';
 export const game = {
   canvas: null, ctx: null,
   vw: 400, vh: 225, // virtual (pixel) resolution
+  rs: 2,            // render scale: device pixels per world pixel (1 in performance mode)
   time: 0, dt: 0, frame: 0,
   data: null,      // current save data (progress)
   slot: null,      // active save slot (1..3)

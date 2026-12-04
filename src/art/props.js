@@ -1,5 +1,6 @@
 // World props: pre-rendered pixel sprites + collision + light emitters.
 import { makeCanvas, shade, rng, hashStr } from '../core/util.js';
+import { hdCanvas, scale2x } from './hd.js';
 
 const cache = new Map();
 function bake(key, w, h, fn) { let c = cache.get(key); if (!c) { const [cv, x] = makeCanvas(w, h); fn(x, (px, py, pw, ph, col) => { x.fillStyle = col; x.fillRect(px, py, pw, ph); }); c = cv; cache.set(key, c); } return c; }
@@ -17,7 +18,7 @@ export const PROPS = {
     for (let i = 0; i < 30; i++) P(Math.floor(4 + r() * 24), Math.floor(2 + r() * 26), 1, 1, r() < 0.5 ? shade(g, 0.3) : shade(g, -0.4));
     if (th === 'casamento') for (let i = 0; i < 8; i++) P(Math.floor(5 + r() * 22), Math.floor(4 + r() * 20), 2, 2, r() < 0.5 ? '#ffd2e2' : '#ffffff');
   }) },
-  l: { w: 10, h: 44, solid: [4, 3], light: { r: 74, col: '#ffc67a', a: 0.9, oy: -38, flicker: 0.04 }, sprite: () => bake('lamp', 10, 44, (x, P) => {
+  l: { w: 10, h: 44, solid: [4, 3], light: { r: 88, col: '#ffc67a', a: 0.95, oy: -38, flicker: 0.04 }, sprite: () => bake('lamp', 10, 44, (x, P) => {
     P(4, 8, 2, 36, '#1a1a20'); P(5, 8, 1, 36, '#2e2e36'); P(2, 42, 6, 2, '#141418'); P(1, 2, 8, 6, '#141418'); P(2, 4, 6, 4, '#ffe2a6'); P(3, 4, 4, 2, '#fff4d8'); P(0, 1, 10, 2, '#22222a');
   }) },
   c: { w: 16, h: 18, solid: [14, 8], sprite: (v) => bake('crate' + (v % 2), 16, 18, (x, P) => {
@@ -89,23 +90,110 @@ export const PROPS = {
   g: { gazebo: true, w: 88, h: 80, solid: null, pillars: [[6, 2], [82, 2], [6, -40], [82, -40]], light: { r: 96, col: '#ffcc8a', a: 0.85, oy: -40, flicker: 0.03 } },
 };
 
+// ================================================================ HD props (drawn at 2x for detail)
+const hdCache = new Map();
+function hd(key, w, h, fn) { let c = hdCache.get(key); if (!c) { c = hdCanvas(w, h, fn); hdCache.set(key, c); } return c; }
+const circ = (x, cx, cy, r, col) => { x.fillStyle = col; x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fill(); };
+function canopy(x, P, cx, cy, R, g, r, flowers) {
+  const dk = shade(g, -0.42), md = shade(g, -0.18), lt = shade(g, 0.14), hl = shade(g, 0.34);
+  // silhouette of overlapping clusters
+  const cl = []; for (let i = 0; i < 11; i++) { const a = (i / 11) * Math.PI * 2; cl.push([cx + Math.cos(a) * R * 0.62, cy + Math.sin(a) * R * 0.5, R * (0.42 + r() * 0.12)]); }
+  cl.push([cx, cy, R * 0.7]);
+  circ(x, cx + 2, cy + R * 0.55, R * 0.8, 'rgba(0,0,0,.28)');
+  for (const [a, b, rr] of cl) circ(x, a, b + 2, rr + 1.5, '#07090a');
+  for (const [a, b, rr] of cl) circ(x, a, b, rr, dk);
+  for (const [a, b, rr] of cl) circ(x, a - rr * 0.12, b - rr * 0.18, rr * 0.82, md);
+  for (const [a, b, rr] of cl) if (b < cy + R * 0.2) circ(x, a - rr * 0.25, b - rr * 0.32, rr * 0.55, lt);
+  // leaf dithering
+  for (let i = 0; i < 260; i++) { const a = r() * Math.PI * 2, d = Math.sqrt(r()) * R; const px = Math.round(cx + Math.cos(a) * d), py = Math.round(cy + Math.sin(a) * d * 0.85); const up = py < cy; P(px, py, 2, 1, up ? (r() < 0.5 ? hl : lt) : (r() < 0.6 ? dk : md)); }
+  for (let i = 0; i < 40; i++) { const a = -Math.PI * (0.15 + r() * 0.7), d = R * (0.55 + r() * 0.35); P(Math.round(cx + Math.cos(a) * d), Math.round(cy + Math.sin(a) * d * 0.8), 1, 1, hl); }
+  if (flowers) for (let i = 0; i < 26; i++) { const a = r() * Math.PI * 2, d = Math.sqrt(r()) * R * 0.9; const px = Math.round(cx + Math.cos(a) * d), py = Math.round(cy + Math.sin(a) * d * 0.8); P(px, py, 2, 2, flowers[i % flowers.length]); P(px, py, 1, 1, '#ffffff'); }
+}
+const HD_PROPS = {
+  t: (v, th) => hd('tree' + th + v, 32, 40, (x, P) => {
+    const r = rng(v * 31 + 7); const g = th === 'casamento' ? '#3f7a46' : th === 'distrito' ? '#2e4034' : th === 'mansao' ? '#284232' : '#2c5238';
+    // trunk + roots
+    P(27, 50, 10, 30, '#24170f'); P(29, 50, 3, 30, '#3e2a1c'); P(35, 52, 2, 26, '#160e09'); for (let i = 0; i < 6; i++) P(30 + Math.floor(r() * 5), 54 + i * 4, 1, 2, '#4e3624');
+    P(22, 76, 20, 4, '#1a110b'); P(24, 75, 6, 2, '#2e1e14'); P(34, 75, 6, 2, '#2e1e14');
+    P(22, 44, 4, 10, '#24170f'); P(38, 42, 4, 12, '#24170f');
+    canopy(x, P, 32, 30, 27, g, r, th === 'casamento' ? ['#ffd2e2', '#ffffff', '#f4a6c4'] : null);
+  }),
+  l: () => hd('lamp', 10, 44, (x, P) => {
+    // ornate park lantern
+    P(8, 18, 4, 64, '#15151b'); P(9, 18, 1, 64, '#3a3a46'); P(11, 18, 1, 64, '#08080c');
+    P(5, 80, 10, 4, '#101016'); P(4, 84, 12, 4, '#0c0c12'); P(6, 80, 8, 1, '#3a3a46'); P(6, 30, 8, 2, '#1e1e26'); P(7, 46, 6, 2, '#1e1e26');
+    P(3, 14, 14, 3, '#15151b'); P(2, 4, 16, 12, '#101016'); // lantern body
+    const g = x.createLinearGradient(0, 5, 0, 15); g.addColorStop(0, '#fff3cf'); g.addColorStop(1, '#ffb85a'); x.fillStyle = g; x.fillRect(4, 6, 12, 8);
+    P(9, 6, 2, 8, '#101016'); P(5, 7, 2, 2, '#ffffff'); P(1, 2, 18, 3, '#1c1c24'); P(4, 0, 12, 2, '#15151b'); P(9, -1, 2, 2, '#2a2a34'); P(2, 2, 16, 1, '#3a3a46');
+  }),
+  h: () => hd('bench', 26, 14, (x, P) => {
+    const w = '#6a4a30';
+    for (let i = 0; i < 2; i++) { P(2, 3 + i * 5, 48, 4, w); P(2, 3 + i * 5, 48, 1, shade(w, 0.28)); P(2, 6 + i * 5, 48, 1, shade(w, -0.35)); for (let k = 0; k < 6; k++) P(6 + k * 8, 4 + i * 5, 3, 1, shade(w, -0.15)); }
+    P(2, 13, 48, 5, shade(w, 0.08)); P(2, 13, 48, 1, shade(w, 0.35)); P(2, 17, 48, 1, shade(w, -0.4));
+    for (const lx of [5, 43]) { P(lx, 2, 4, 26, '#141418'); P(lx, 2, 1, 26, '#3a3a44'); P(lx - 1, 26, 6, 2, '#0c0c10'); }
+  }),
+  j: (v, th) => hd('bush' + th + (v % 3), 16, 16, (x, P) => {
+    const r = rng(v * 7 + 3); const g = th === 'casamento' ? '#448050' : '#2e5636';
+    circ(x, 16, 26, 13, 'rgba(0,0,0,.3)');
+    canopy(x, P, 16, 17, 13, g, r, th === 'casamento' ? ['#ffffff', '#ffd2e2'] : (v % 3 === 0 ? ['#b06ad8', '#d88af0', '#8a4ac0'] : v % 3 === 1 ? ['#e86a9a', '#ff9cc2'] : null));
+  }),
+  f: (v, th) => hd('flowers' + (v % 3) + th, 16, 12, (x, P) => {
+    const r = rng(v + 3); const g = '#1e3a26';
+    circ(x, 16, 15, 13, '#14281a'); circ(x, 16, 14, 12, g);
+    for (let i = 0; i < 40; i++) P(4 + Math.floor(r() * 24), 4 + Math.floor(r() * 18), 1, 2, r() < 0.5 ? '#2e5a36' : '#163020');
+    const cols = th === 'casamento' ? ['#ffd2e2', '#ffffff', '#ffb0c8'] : ['#e86a9a', '#c04a7a', '#f2d06b', '#9a7aff', '#ffffff'];
+    for (let i = 0; i < 14; i++) { const px = 5 + Math.floor(r() * 22), py = 4 + Math.floor(r() * 15); const c = cols[Math.floor(r() * cols.length)]; P(px - 1, py, 3, 1, c); P(px, py - 1, 1, 3, c); P(px, py, 1, 1, '#ffe27a'); }
+  }),
+  k: () => hd('candles', 16, 12, (x, P) => {
+    const can = (cx, top, h) => { P(cx, top, 5, h, '#efe6d8'); P(cx, top, 1, h, '#fff8ee'); P(cx + 4, top, 1, h, '#c8bcae'); P(cx - 1, top + 2, 2, 3, '#f6efe4'); P(cx + 2, top - 3, 1, 3, '#2a2018'); P(cx + 1, top - 7, 3, 4, '#ffb347'); P(cx + 2, top - 6, 1, 2, '#fff2c0'); };
+    can(3, 11, 13); can(13, 6, 18); can(23, 12, 12);
+    for (let i = 0; i < 8; i++) { P(1 + i * 4, 22, 3, 2, i % 2 ? '#e86a9a' : '#ff9cc2'); P(2 + i * 4, 22, 1, 1, '#ffd2e2'); }
+  }),
+  c: (v) => hd('crate' + (v % 2), 16, 18, (x, P) => {
+    const w = v % 2 ? '#7a5634' : '#694a2c'; P(0, 4, 32, 32, '#140d08'); P(1, 5, 30, 30, w);
+    for (let i = 0; i < 5; i++) { P(1, 6 + i * 6, 30, 1, shade(w, 0.18)); P(1, 10 + i * 6, 30, 1, shade(w, -0.3)); }
+    P(1, 5, 30, 2, shade(w, 0.35)); P(3, 7, 3, 27, shade(w, -0.25)); P(26, 7, 3, 27, shade(w, -0.25)); x.strokeStyle = shade(w, -0.3); x.lineWidth = 2; x.beginPath(); x.moveTo(6, 32); x.lineTo(26, 8); x.stroke();
+    for (const [a, b] of [[4, 8], [27, 8], [4, 31], [27, 31]]) P(a, b, 1, 1, '#c8c0b0');
+  }),
+  b: (v) => hd('barrel' + (v % 3), 12, 16, (x, P) => {
+    const c = ['#3e5266', '#6a3028', '#2e5240'][v % 3]; P(3, 2, 18, 30, '#0b0a0e'); P(1, 6, 22, 22, '#0b0a0e');
+    P(4, 3, 16, 28, c); P(2, 7, 20, 20, c); P(5, 3, 3, 28, shade(c, 0.25)); P(16, 4, 3, 26, shade(c, -0.3)); P(4, 3, 16, 3, shade(c, 0.4));
+    for (const y of [9, 22]) { P(2, y, 20, 2, '#2a2a30'); P(2, y, 20, 1, '#5a5a66'); }
+  }),
+};
+for (const k in HD_PROPS) if (PROPS[k]) PROPS[k].sprite = HD_PROPS[k];
+// everything else: smooth 2x of the classic sprite
+for (const k in PROPS) if (!HD_PROPS[k] && PROPS[k].sprite) { const f = PROPS[k].sprite; PROPS[k].sprite = (v, th) => { const c = f(v, th); return c.width > 1 ? scale2x(c) : c; }; }
+
 // Gazebo is split in 2 layers: floor (under entities) and roof (over entities, semi-transparent)
-export function gazeboFloor(th) { return bake('gzf' + th, 88, 56, (x, P) => {
-  const w = th === 'casamento' ? '#e8dce6' : '#5a4a44'; P(2, 4, 84, 50, shade(w, -0.3)); P(4, 2, 80, 50, w);
-  for (let i = 0; i < 10; i++) P(4, 6 + i * 5, 80, 1, shade(w, -0.15));
-  P(0, 52, 88, 4, shade(w, -0.45));
+export function gazeboFloor(th) { return hd('gzf' + th, 88, 56, (x, P) => {
+  const wed = th === 'casamento'; const w = wed ? '#ece2ea' : '#6e4e36';
+  P(4, 8, 168, 100, '#100a08'); P(8, 4, 160, 98, w);
+  for (let i = 0; i < 12; i++) { const y = 6 + i * 8; P(8, y, 160, 1, shade(w, 0.18)); P(8, y + 7, 160, 1, shade(w, -0.3)); for (let k = 0; k < 4; k++) P(8 + ((i * 37 + k * 53) % 150), y + 2, 1, 4, shade(w, -0.2)); }
+  P(8, 4, 160, 2, shade(w, 0.35)); P(8, 100, 160, 4, shade(w, -0.45));
+  // front steps
+  P(64, 102, 48, 6, shade(w, -0.1)); P(64, 102, 48, 1, shade(w, 0.25)); P(60, 106, 56, 6, shade(w, -0.25)); P(60, 106, 56, 1, shade(w, 0.1));
 }); }
-export function gazeboRoof(th) { return bake('gzr' + th, 96, 70, (x, P) => {
-  const c = th === 'casamento' ? '#f2eaf2' : '#e6dce2'; const roof = th === 'casamento' ? '#e8c8d8' : '#4a3a44';
-  // pillars
-  for (const px of [6, 86]) { P(px, 26, 4, 44, c); P(px + 3, 26, 1, 44, shade(c, -0.2)); }
-  // roof
-  x.fillStyle = roof; x.beginPath(); x.moveTo(48, 0); x.lineTo(96, 24); x.lineTo(0, 24); x.closePath(); x.fill();
-  P(0, 22, 96, 6, shade(roof, -0.25)); P(0, 22, 96, 1, shade(roof, 0.25)); P(46, 0, 4, 4, '#ffcf6a');
-  // fairy lights
-  for (let i = 0; i < 24; i++) P(2 + i * 4, 28 + Math.round(Math.sin(i * 0.8) * 2), 1, 1, i % 2 ? '#ffd59a' : '#ffb0c8');
-  // hanging florals
-  for (let i = 0; i < 12; i++) P(4 + i * 8, 28, 3, 3, i % 2 ? '#e86a9a' : '#ffffff');
+export function gazeboRoof(th) { return hd('gzr' + th, 96, 70, (x, P) => {
+  const wed = th === 'casamento'; const wood = wed ? '#f2eaf2' : '#7a5638'; const roof = wed ? '#e8c8d8' : '#5a3a2c';
+  // pillars (carved)
+  for (const px of [12, 172]) { P(px - 1, 52, 10, 88, '#120c08'); P(px, 52, 8, 88, wood); P(px + 1, 52, 2, 88, shade(wood, 0.25)); P(px + 6, 52, 2, 88, shade(wood, -0.35)); P(px - 2, 52, 12, 4, shade(wood, -0.2)); P(px - 2, 134, 12, 6, shade(wood, -0.25)); }
+  // roof with shingles
+  x.fillStyle = '#0d0907'; x.beginPath(); x.moveTo(96, -2); x.lineTo(194, 50); x.lineTo(-2, 50); x.closePath(); x.fill();
+  x.save(); x.beginPath(); x.moveTo(96, 2); x.lineTo(188, 48); x.lineTo(4, 48); x.closePath(); x.clip();
+  P(0, 0, 192, 50, roof);
+  for (let row = 0; row < 8; row++) { const y = 6 + row * 6; for (let i = 0; i < 26; i++) { const sx = i * 8 + (row % 2) * 4; P(sx, y, 7, 5, shade(roof, ((i * 7 + row * 3) % 5 - 2) * 0.04)); P(sx, y + 5, 8, 1, shade(roof, -0.4)); P(sx, y, 7, 1, shade(roof, 0.18)); } }
+  x.fillStyle = 'rgba(255,220,170,.10)'; x.beginPath(); x.moveTo(96, 2); x.lineTo(96, 48); x.lineTo(4, 48); x.closePath(); x.fill();
+  x.restore();
+  P(0, 44, 192, 10, shade(wood, -0.3)); P(0, 44, 192, 2, shade(wood, 0.25)); P(0, 53, 192, 1, '#0d0907'); for (let i = 0; i < 24; i++) P(4 + i * 8, 47, 2, 4, shade(wood, -0.5));
+  P(92, -4, 8, 8, '#ffcf6a'); P(93, -3, 3, 3, '#fff6d8');
+  // bunting + fairy lights
+  const flags = wed ? ['#ffffff', '#ffd2e2', '#f4a6c4'] : ['#e8d6c8', '#e86a9a', '#c8b48a', '#f2d06b', '#b9a2ff'];
+  for (let i = 0; i < 15; i++) { const fx = 14 + i * 11, fy = 56 + Math.round(Math.sin((i / 14) * Math.PI) * 6); x.fillStyle = flags[i % flags.length]; x.beginPath(); x.moveTo(fx, fy); x.lineTo(fx + 8, fy); x.lineTo(fx + 4, fy + 8); x.closePath(); x.fill(); P(fx, fy, 8, 1, 'rgba(0,0,0,.3)'); }
+  x.strokeStyle = '#2a1e16'; x.lineWidth = 1; x.beginPath(); for (let i = 0; i <= 30; i++) { const t = i / 30; const px = 12 + t * 168, py = 56 + Math.sin(t * Math.PI) * 6; i ? x.lineTo(px, py) : x.moveTo(px, py); } x.stroke();
+  for (let i = 0; i < 30; i++) { const t = i / 29; P(Math.round(14 + t * 164), Math.round(66 + Math.sin(t * Math.PI) * 4), 2, 2, i % 2 ? '#ffd59a' : '#fff2c0'); }
+  // hanging lantern
+  P(95, 54, 1, 10, '#2a2a30'); P(91, 64, 10, 10, '#15151b'); P(92, 65, 8, 8, '#ffcf7a'); P(93, 66, 3, 3, '#fff6d8');
 }); }
 
 export function propVariant(tx, ty) { return hashStr(tx + ',' + ty) % 97; }

@@ -5,6 +5,7 @@ import { dist, angle, rand } from '../core/util.js';
 import { NPC_LOOKS, FE, GUI_SKINS, ENEMY_LOOKS, BOSS_LOOKS } from '../data/characters.js';
 import { fx } from '../world/fx.js';
 import { getSprite } from '../art/sprites.js';
+import { blit, isHeroLook, heroPreview } from '../art/hd.js';
 
 export function lookOf(id) { return NPC_LOOKS[id] || FE[id] || GUI_SKINS[id] || ENEMY_LOOKS[id] || BOSS_LOOKS[id] || (id && id.key ? id : null); }
 
@@ -55,7 +56,7 @@ export class Spot extends Entity {
   update(dt) { this.t += dt; this.baseUpdate(dt); }
   draw(ctx, cx, cy) {
     const x = Math.round(this.x - cx), y = Math.round(this.y - cy); const o = this.opt;
-    if (o.sprite) { ctx.drawImage(o.sprite, x - o.sprite.width / 2, y - o.sprite.height + 2); }
+    if (o.sprite) { const k = o.sprite.hd || 1, w = o.sprite.width / k, h = o.sprite.height / k; blit(ctx, o.sprite, Math.round(x - w / 2), Math.round(y - h + 2), w, h); }
     if (o.icon === 'none') return;
     const P = game.player; const near = P && dist(P.x, P.y, this.x, this.y) < 60;
     const pulse = 0.5 + 0.5 * Math.sin(this.t * 4);
@@ -86,5 +87,5 @@ export class Exit extends Entity {
   }
 }
 
-export function actorSpritePreview(look, dir = 0) { return getSprite(lookOf(look), dir, 'idle', 0); }
+export function actorSpritePreview(look, dir = 0) { const L = lookOf(look); return isHeroLook(L) ? heroPreview(L, 1, dir) : getSprite(L, dir, 'idle', 0); }
 export { fx };

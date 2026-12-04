@@ -1,5 +1,5 @@
 // Service worker: cache-first for offline play (PWA). Bump VERSION when files change.
-const VERSION = 'ft-v1';
+const VERSION = 'ft-v2';
 const FILES = [
   './',
   'assets/icon-192.png',
@@ -24,8 +24,11 @@ const FILES = [
   'assets/img/p6.webp',
   'assets/img/p7.webp',
   'assets/img/p8.webp',
+  'assets/img/spr_fe.png',
+  'assets/img/spr_gui.png',
   'index.html',
   'manifest.webmanifest',
+  'src/art/hd.js',
   'src/art/props.js',
   'src/art/sprites.js',
   'src/art/tiles.js',
@@ -68,6 +71,7 @@ const FILES = [
   'src/systems/quests.js',
   'src/systems/skins.js',
   'src/ui/hud.js',
+  'src/ui/icons.js',
   'src/ui/menus.js',
   'src/ui/toast.js',
   'src/world/fx.js',
@@ -77,4 +81,8 @@ const FILES = [
 ];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
-self.addEventListener('fetch', (e) => { if (e.request.method !== 'GET') return; e.respondWith(caches.match(e.request).then((r) => r || fetch(e.request))); });
+self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET') return;
+  const font = /fonts\.(googleapis|gstatic)\.com/.test(e.request.url);
+  e.respondWith(caches.match(e.request).then((r) => r || fetch(e.request).then((res) => { if (font && res.ok) { const cp = res.clone(); caches.open(VERSION).then((c) => c.put(e.request, cp)); } return res; })));
+});

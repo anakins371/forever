@@ -10,6 +10,7 @@ import { fx } from './fx.js';
 import { lighting, weather } from './lighting.js';
 import { clamp } from '../core/util.js';
 import { spawnAnchor } from './spawner.js';
+import { blit } from '../art/hd.js';
 import { q } from '../core/settings.js';
 import { setRain } from '../core/audio.js';
 
@@ -32,6 +33,7 @@ export class Region {
     }
     this.layer = bakeLayer(this);
   }
+  rebake() { this.layer = bakeLayer(this); }
   addProp(ch, tx, ty, extra = {}) {
     const P = PROPS[ch]; const v = propVariant(tx, ty); const th = this.def.theme;
     if (P.gazebo) {
@@ -107,11 +109,11 @@ export class Region {
   render(ctx) {
     const cx = camera.rx, cy = camera.ry, W = game.vw, H = game.vh;
     ctx.fillStyle = '#050407'; ctx.fillRect(0, 0, W, H);
-    ctx.drawImage(this.layer, cx, cy, W, H, 0, 0, W, H);
+    { const k = this.layer.hd || 1; ctx.drawImage(this.layer, cx * k, cy * k, W * k, H * k, 0, 0, W, H); }
     // water shimmer
     if (this.def.water !== false) { const t = game.time; ctx.fillStyle = 'rgba(160,180,255,.10)'; const tx0 = Math.max(0, Math.floor(cx / T)), ty0 = Math.max(0, Math.floor(cy / T)); for (let j = ty0; j < Math.min(this.h, ty0 + H / T + 2); j++) for (let i = tx0; i < Math.min(this.w, tx0 + W / T + 2); i++) if (this.tiles[j * this.w + i] === TILE.WATER) { const o = Math.floor((t * 6 + i * 5 + j * 3) % 16); ctx.fillRect(i * T - cx + o, j * T - cy + ((i + j) % 3) * 4 + 4, 4, 1); } }
     if (q().reflections && weather.rain > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.12; for (const L of this.lights) { if (!L.col || L.y - cy < -60 || L.y - cy > H + 60) continue; ctx.fillStyle = L.col; ctx.fillRect(Math.round(L.x - cx) - 2, Math.round(L.y - cy) + 30, 4, 22); } ctx.restore(); }
-    for (const g of this.gazebos) ctx.drawImage(g.floor, Math.round(g.x - 44 - cx), Math.round(g.y - 28 - cy));
+    for (const g of this.gazebos) blit(ctx, g.floor, Math.round(g.x - 44 - cx), Math.round(g.y - 28 - cy), 88, 56);
     fx.drawGround(ctx, cx, cy);
     // y-sorted drawables
     const list = [];
@@ -120,11 +122,11 @@ export class Region {
     list.sort((a, b) => ((a.sortY ? a.sortY() : a.y + (a.sortBias || 0)) - (b.sortY ? b.sortY() : b.y + (b.sortBias || 0))));
     for (const o of list) {
       if (o.draw) o.draw(ctx, cx, cy);
-      else { const sx = Math.round(o.x - o.w / 2 - cx), sy = Math.round(o.y - o.h - cy); if (q().shadows && o.box) { ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(sx + 2, Math.round(o.y - cy) - 2, o.w - 4, 3); } ctx.drawImage(o.spr, sx, sy); if (o.P.fire) drawFire(ctx, o.x - cx, sy + 2); }
+      else { const sx = Math.round(o.x - o.w / 2 - cx), sy = Math.round(o.y - o.h - cy); if (q().shadows && o.box) { ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(sx + 2, Math.round(o.y - cy) - 2, o.w - 4, 3); } blit(ctx, o.spr, sx, sy, o.w, o.h); if (o.P.fire) drawFire(ctx, o.x - cx, sy + 2); }
     }
     // roofs (over entities)
     const p = game.player;
-    for (const g of this.gazebos) { const inside = p && Math.abs(p.x - g.x) < 46 && p.y > g.y - 34 && p.y < g.y + 30; ctx.globalAlpha = inside ? 0.45 : 0.95; ctx.drawImage(g.roof, Math.round(g.x - 48 - cx), Math.round(g.y - 46 - cy)); ctx.globalAlpha = 1; }
+    for (const g of this.gazebos) { const inside = p && Math.abs(p.x - g.x) < 46 && p.y > g.y - 34 && p.y < g.y + 30; ctx.globalAlpha = inside ? 0.45 : 0.95; blit(ctx, g.roof, Math.round(g.x - 48 - cx), Math.round(g.y - 46 - cy), 96, 70); ctx.globalAlpha = 1; }
     fx.drawParticles(ctx, cx, cy);
   }
   allLights() {

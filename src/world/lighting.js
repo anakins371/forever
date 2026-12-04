@@ -31,7 +31,7 @@ export const lighting = {
   render(ctx, camX, camY, lights) {
     const W = game.vw, H = game.vh;
     if (!lc || lc.width !== W || lc.height !== H) { [lc, lx] = makeCanvas(W, H); }
-    const Q = q(); const dark = Math.max(0, this.ambient.dark - this.lightning * 0.5);
+    const Q = q(); const dark = Math.max(0, this.ambient.dark * 0.84 - this.lightning * 0.5);
     if (dark <= 0.02 && !Q.lightGlow) return;
     lx.globalCompositeOperation = 'source-over'; lx.clearRect(0, 0, W, H);
     lx.globalAlpha = 1; lx.fillStyle = this.ambient.tint; lx.fillRect(0, 0, W, H);
@@ -51,7 +51,7 @@ export const lighting = {
     ctx.save(); ctx.globalAlpha = dark; ctx.drawImage(lc, 0, 0); ctx.restore();
     if (Q.lightGlow) {
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; n = 0;
-      for (const L of visible) { if (n++ > max) break; if (!L.col || (this.blackout && !L.keep)) continue; const r = L.r * 0.8; ctx.globalAlpha = (L.glow ?? 0.32) * L.a; ctx.drawImage(colSprite(L.col), L.x - camX - r, L.y - camY - r, r * 2, r * 2); }
+      for (const L of visible) { if (n++ > max) break; if (!L.col || (this.blackout && !L.keep)) continue; const r = L.r * 0.8; ctx.globalAlpha = (L.glow ?? 0.42) * L.a; ctx.drawImage(colSprite(L.col), L.x - camX - r, L.y - camY - r, r * 2, r * 2); }
       ctx.restore();
     }
     if (this.lightning > 0) { ctx.fillStyle = `rgba(200,210,255,${this.lightning * 0.35})`; ctx.fillRect(0, 0, W, H); }
@@ -78,7 +78,7 @@ export const weather = {
   },
   render(ctx) {
     if (drops.length) {
-      ctx.strokeStyle = 'rgba(170,185,230,.35)'; ctx.lineWidth = 1; ctx.beginPath();
+      ctx.strokeStyle = 'rgba(170,185,230,.35)'; ctx.lineWidth = game.rs >= 2 ? 0.6 : 1; ctx.beginPath();
       for (const d of drops) { ctx.moveTo(Math.round(d.x), Math.round(d.y)); ctx.lineTo(Math.round(d.x - d.l * this.wind), Math.round(d.y - d.l)); }
       ctx.stroke(); ctx.fillStyle = 'rgba(190,200,240,.35)';
       for (const s of splashes) { ctx.fillRect(s.x - 1, s.y, 1, 1); ctx.fillRect(s.x + 1, s.y, 1, 1); ctx.fillRect(s.x, s.y - 1, 1, 1); }

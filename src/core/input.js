@@ -1,20 +1,21 @@
 // MOBILE CONTROL SYSTEM — floating joystick, big touch buttons, contextual interact,
 // swipe camera, haptics, HUD layout editing. Keyboard fallback for desktop testing.
 import { game } from './game.js';
+import { icon } from '../ui/icons.js';
 import { clamp } from './util.js';
 import { DEFAULT_LAYOUT, COMPACT_LAYOUT, saveSettings } from './settings.js';
 import { events } from './events.js';
 
 const ACTIONS = ['attack', 'heavy', 'dodge', 'block', 'skill1', 'skill2', 'ult', 'interact', 'lock', 'pause', 'menu', 'map', 'clues'];
 const BTN_DEF = {
-  attack: { ic: '👊', lb: 'ATAQUE', size: 74 },
-  heavy: { ic: '💥', lb: 'PESADO', size: 60 },
-  dodge: { ic: '💨', lb: 'ESQUIVA', size: 58 },
-  block: { ic: '🛡', lb: 'BLOQUEIO', size: 54 },
+  attack: { ic: '👊', svg: 'fist', lb: 'ATAQUE', size: 74 },
+  heavy: { ic: '💥', svg: 'burst', lb: 'PESADO', size: 60 },
+  dodge: { ic: '💨', svg: 'dash', lb: 'ESQUIVA', size: 58 },
+  block: { ic: '🛡', svg: 'shield', lb: 'BLOQUEIO', size: 54 },
   skill1: { ic: '⚡', lb: 'HAB 1', size: 56 },
   skill2: { ic: '🌀', lb: 'HAB 2', size: 56 },
-  ult: { ic: '❤', lb: 'ULTIMATE', size: 60 },
-  lock: { ic: '◎', lb: 'TRAVAR', size: 50 },
+  ult: { ic: '❤', svg: 'ult', lb: 'ULTIMATE', size: 60 },
+  lock: { ic: '◎', svg: 'lock', lb: 'TRAVAR', size: 50 },
   interact: { ic: '', lb: '', size: 46 },
 };
 const KEYMAP = {
@@ -72,7 +73,7 @@ export function initInput() {
     const d = BTN_DEF[id];
     const b = el('div', 'cbtn ' + id);
     b.dataset.id = id;
-    b.innerHTML = `<span class="ic">${d.ic}</span><span class="lb">${d.lb}</span><i class="cd"></i><span class="cdt"></span>`;
+    b.innerHTML = `<span class="ic">${d.svg ? icon(d.svg) : d.ic}</span><span class="lb">${d.lb}</span><i class="cd"></i><span class="cdt"></span>`;
     root.appendChild(b); input.els[id] = b;
     bindButton(b, id);
   }

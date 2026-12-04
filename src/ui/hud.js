@@ -5,6 +5,7 @@ import { stats, xpToNext } from '../systems/progression.js';
 import { currentObjectives } from '../systems/quests.js';
 import { fmt, esc } from '../core/util.js';
 import { input } from '../core/input.js';
+import { icon } from './icons.js';
 
 let root, els = {}, regionT = 0, objKey = '', bossRef = null, tick = 0;
 const set = (el, frac) => { el.style.transform = `scaleX(${Math.max(0, Math.min(1, frac))})`; };
@@ -23,10 +24,10 @@ export const hud = {
         </div>
       </div>
       <div class="hud-tr">
-        <div class="hud-ico" data-a="clues" title="Investigação">🔍<i class="dot hidden"></i></div>
-        <div class="hud-ico" data-a="map" title="Mapa">🗺</div>
-        <div class="hud-ico" data-a="menu" title="Menu">🎒<i class="dot hidden"></i></div>
-        <div class="hud-ico" data-a="pause" title="Pausa">⏸</div>
+        <div class="hud-ico" data-a="clues" title="Investigação">${icon('search')}<i class="dot hidden"></i></div>
+        <div class="hud-ico" data-a="map" title="Mapa">${icon('map')}</div>
+        <div class="hud-ico" data-a="menu" title="Menu">${icon('bag')}<i class="dot hidden"></i></div>
+        <div class="hud-ico" data-a="pause" title="Pausa">${icon('pause')}</div>
       </div>
       <div class="hud-obj"></div>
       <div class="hud-region"><div class="n"></div><div class="s"></div><div class="p"></div></div>

@@ -21,6 +21,7 @@ import { tryDeduction, deductionHint, collectionCount } from '../systems/investi
 import { objProgress } from '../systems/quests.js';
 import { SKINS, setSkin } from '../systems/skins.js';
 import { spriteToDataURL } from '../art/sprites.js';
+import { isHeroLook, heroPreview } from '../art/hd.js';
 import { toast } from './toast.js';
 import { newGame, continueGame, travel, toTitle } from '../systems/flow.js';
 
@@ -291,7 +292,7 @@ function tabQuests(body, ctx) {
 function tabSkins(body, ctx) {
   const d = game.data;
   body.innerHTML = `<div class="col grow scroll"><p class="small muted">Skins são apenas visuais — nenhuma dá vantagem em combate.</p><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(110px,1fr))">${Object.entries(SKINS).map(([k, S2]) => `<div class="skin-card ${d.player.skin === k ? 'sel' : ''} ${d.skins[k] ? '' : 'locked'}" data-k="${k}"><span class="pv"></span><div class="small"><b>${S2.name}</b></div><div class="tiny muted">${d.skins[k] ? (d.player.skin === k ? 'EQUIPADA' : 'TOQUE PARA USAR') : esc(S2.how)}</div></div>`).join('')}</div></div>`;
-  body.querySelectorAll('.skin-card').forEach((c) => { const cv = spriteToDataURL(GUI_SKINS[c.dataset.k], 3, 0, 'idle'); c.querySelector('.pv').appendChild(cv); });
+  body.querySelectorAll('.skin-card').forEach((c) => { const L = GUI_SKINS[c.dataset.k]; const cv = isHeroLook(L) ? heroPreview(L, 3) : spriteToDataURL(L, 3, 0, 'idle'); c.querySelector('.pv').appendChild(cv); });
   tap(body, '[data-k]', (el) => { if (setSkin(el.dataset.k)) { toast('Skin equipada: ' + SKINS[el.dataset.k].name, 'gold'); ctx.redraw(); } else toast('Bloqueada: ' + SKINS[el.dataset.k].how, 'red', 3); });
 }
 
@@ -311,7 +312,7 @@ function tabSettings(body, ctx) {
   const row = (label, ctl, hint = '') => `<div class="set-row"><label>${label}${hint ? `<span class="muted">${hint}</span>` : ''}</label>${ctl}</div>`;
   const render = () => {
     const pages = {
-      gfx: row('Qualidade', seg('quality', [['BAIXO', 'BAIXO'], ['MEDIO', 'MÉDIO'], ['ALTO', 'ALTO'], ['ULTRA', 'ULTRA']], st.quality), 'Afeta luzes, partículas, chuva, neblina e reflexos.') + row('FPS', seg('fps', [[30, '30'], [60, '60']], st.fps), '30 FPS economiza bateria.') + row('Sombras', tog('shadows')) + row('Partículas', rng('particles', 0.2, 1.5, 0.1)) + row('Efeitos de tela', rng('effects', 0, 1.2, 0.1)) + row('Tremor de tela', rng('screenShake', 0, 1.5, 0.1), 'Moderado por padrão.'),
+      gfx: `<div class="mode-pick">${[[false, 'QUALIDADE', 'Personagens e cenários em alta definição, luz dinâmica completa.'], [true, 'DESEMPENHO', 'Resolução menor e menos efeitos: mais FPS e mais bateria.']].map(([v, n, d]) => `<button class="mode-card ${!!st.perfMode === v ? 'on' : ''}" data-perf="${v}"><b>${v ? '⚡' : '✨'} MODO ${n}</b><span>${d}</span></button>`).join('')}</div>` + row('Qualidade', seg('quality', [['BAIXO', 'BAIXO'], ['MEDIO', 'MÉDIO'], ['ALTO', 'ALTO'], ['ULTRA', 'ULTRA']], st.quality), 'Afeta luzes, partículas, chuva, neblina e reflexos.') + row('FPS', seg('fps', [[30, '30'], [60, '60']], st.fps), '30 FPS economiza bateria.') + row('Sombras', tog('shadows')) + row('Partículas', rng('particles', 0.2, 1.5, 0.1)) + row('Efeitos de tela', rng('effects', 0, 1.2, 0.1)) + row('Tremor de tela', rng('screenShake', 0, 1.5, 0.1), 'Moderado por padrão.'),
       ctl: row('Sensibilidade da câmera', rng('sensitivity', 0.3, 2, 0.1)) + row('Inverter câmera', tog('invertCam')) + row('Câmera automática', tog('autoCam'), 'Volta a seguir o Gui sozinha.') + row('Mira automática', tog('autoTarget'), 'Ataques viram para o inimigo mais próximo.') + row('Trava de alvo (lock-on)', tog('lockOn')) + row('Vibração', tog('vibration')) + row('Tamanho dos botões', rng('btnScale', 0.7, 1.4, 0.05)) + row('Opacidade dos controles', rng('ctlOpacity', 0.25, 1, 0.05)) + row('Opacidade do HUD', rng('hudOpacity', 0.3, 1, 0.05)) + row('Layout dos controles', seg('layoutPreset', [['PADRAO', 'PADRÃO'], ['COMPACTO', 'COMPACTO'], ['CUSTOM', 'CUSTOMIZADO']], st.layoutPreset)) + row('Personalizar HUD', '<button class="btn sm primary" data-a="edit">EDITAR LAYOUT</button>', 'Arraste e redimensione cada botão.'),
       aud: row('Música', rng('music', 0, 1, 0.05)) + row('Efeitos sonoros', rng('sfx', 0, 1, 0.05)) + row('Vozes / diálogo', rng('voice', 0, 1, 0.05)),
       game: (game.data ? row('Dificuldade', seg('difficulty', Object.entries(DIFF).map(([k, d]) => [k, d.name]), game.data.difficulty), DIFF[game.data.difficulty].desc) : row('Dificuldade', '<span class="small muted">Escolhida ao iniciar um novo jogo.</span>')) + row('Velocidade do texto', seg('textSpeed', [[0.6, 'LENTA'], [1, 'NORMAL'], [1.8, 'RÁPIDA']], st.textSpeed)) + row('Reanalisar dispositivo', '<button class="btn sm" data-a="bench">ANALISAR</button>', 'Escolhe a melhor qualidade para o seu aparelho.'),
@@ -323,6 +324,7 @@ function tabSettings(body, ctx) {
       if (k === 'quality') applyQualityPreset(v); else if (k === 'layoutPreset') { if (v !== 'CUSTOM') setLayoutPreset(v); else { st.layoutPreset = 'CUSTOM'; saveSettings(); } } else if (k === 'difficulty') { game.data.difficulty = v; toast('Dificuldade: ' + DIFF[v].name, 'gold'); } else setSetting(k, v);
       render();
     });
+    tap(body, '[data-perf]', (b) => { const v = b.dataset.perf === 'true'; if (v === !!st.perfMode) return; sfx('click'); if (v) { st.fps = 30; } else if (st.fps < 60) st.fps = 60; setSetting('perfMode', v); toast(v ? '⚡ Modo Desempenho ativado' : '✨ Modo Qualidade ativado', 'gold', 1.8); render(); });
     tap(body, '[data-tog]', (t) => { const k = t.dataset.tog; setSetting(k, !st[k]); render(); });
     on(body, '[data-rng]', 'input', (r) => { const k = r.dataset.rng; setSetting(k, +r.value); if (['music', 'sfx', 'voice'].includes(k)) applyVolumes(); if (k === 'btnScale') applyLayout(); });
     tap(body, '[data-a=edit]', () => { ctx.close(); hudEditor(); });

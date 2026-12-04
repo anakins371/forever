@@ -2,6 +2,7 @@
 import { game } from '../core/game.js';
 import { getSprite, SW, SH } from '../art/sprites.js';
 import { q } from '../core/settings.js';
+import { isHeroLook, heroFrame, HERO_BOX, scale2x, blit } from '../art/hd.js';
 
 export class Entity {
   constructor(x, y) {
@@ -27,13 +28,21 @@ export class Entity {
     if (!this.visible || !this.look) return;
     this.drawShadow(ctx, cx, cy);
     const pose = this.pose === 'walk' && this.frame === 0 ? 'walk' : this.pose;
-    const spr = getSprite(this.look, this.dir, pose, this.pose === 'walk' || this.pose === 'run' || this.pose === 'heavy' ? this.frame : 0);
-    const px = Math.round(this.x - cx - SW / 2), py = Math.round(this.y - cy - SH + 3 - this.z);
+    const fr = this.pose === 'walk' || this.pose === 'run' || this.pose === 'heavy' ? this.frame : 0;
+    let spr, px, py, w, h;
+    if (isHeroLook(this.look)) {
+      spr = heroFrame(this.look, this.dir, pose, fr); w = HERO_BOX.w / 2; h = HERO_BOX.h / 2;
+      px = Math.round(this.x - cx - HERO_BOX.fx / 2); py = Math.round(this.y - cy - HERO_BOX.fy / 2 + 2 - this.z);
+      if (pose === 'idle' && game.rs >= 2 && q().anim !== false && Math.sin(game.time * 2.6 + this.x) > 0.55) py -= 0.5; // breathing
+    } else {
+      spr = getSprite(this.look, this.dir, pose, fr); if (game.rs >= 2) spr = scale2x(spr); w = SW; h = SH;
+      px = Math.round(this.x - cx - SW / 2); py = Math.round(this.y - cy - SH + 3 - this.z);
+    }
     ctx.globalAlpha = this.alpha;
-    ctx.drawImage(spr, px, py);
-    if (this.flashT > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, this.flashT * 6) * this.alpha; ctx.drawImage(spr, px, py); ctx.drawImage(spr, px, py); ctx.globalCompositeOperation = 'source-over'; }
+    blit(ctx, spr, px, py, w, h);
+    if (this.flashT > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, this.flashT * 6) * this.alpha; blit(ctx, spr, px, py, w, h); blit(ctx, spr, px, py, w, h); ctx.globalCompositeOperation = 'source-over'; }
     ctx.globalAlpha = 1;
-    if (this.emote && this.emoteT > 0) drawEmote(ctx, this.emote, Math.round(this.x - cx), py - 6 - Math.round(Math.sin(game.time * 6) * 1.5));
+    if (this.emote && this.emoteT > 0) drawEmote(ctx, this.emote, Math.round(this.x - cx), py + (isHeroLook(this.look) ? 2 : 0) - 6 - Math.round(Math.sin(game.time * 6) * 1.5));
   }
   baseUpdate(dt) { if (this.flashT > 0) this.flashT -= dt; if (this.emoteT > 0) { this.emoteT -= dt; if (this.emoteT <= 0) this.emote = null; } }
 }
