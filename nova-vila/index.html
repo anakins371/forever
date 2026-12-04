@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nova Vila — Restaurante, Lanchonete & Pizzaria | Vila Prudente, SP</title>
+<meta name="description" content="Nova Vila Restaurante, Lanchonete & Pizzaria na Vila Prudente, São Paulo. Buffet self-service, marmitas fitness, esfihas e pizzas. Aberto todos os dias.">
+<meta property="og:title" content="Nova Vila — Restaurante, Lanchonete & Pizzaria">
+<meta property="og:description" content="Comida caseira de verdade na Vila Prudente. Buffet, marmitas, esfihas e pizzas.">
+<meta property="og:image" content="img/buffet.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --red:#c8102e; --red-dark:#9c0c23; --green:#1f6b3a; --green-light:#e8f3ec;
+    --cream:#fbf6ee; --ink:#1d1a17; --muted:#6b635a; --gold:#e9a825;
+    --radius:18px; --shadow:0 18px 40px -18px rgba(40,20,10,.35);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{font-family:Inter,system-ui,sans-serif;color:var(--ink);background:var(--cream);line-height:1.6;-webkit-font-smoothing:antialiased}
+  img{display:block;max-width:100%}
+  a{color:inherit;text-decoration:none}
+  h1,h2,h3{font-family:Fraunces,Georgia,serif;line-height:1.1;letter-spacing:-.01em}
+  .wrap{width:min(1160px,92%);margin-inline:auto}
+  .eyebrow{display:inline-block;font-size:.78rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--red)}
+  .btn{display:inline-flex;align-items:center;gap:.55rem;padding:.95rem 1.5rem;border-radius:999px;font-weight:600;transition:transform .2s,box-shadow .2s,background .2s}
+  .btn:hover{transform:translateY(-2px)}
+  .btn-primary{background:var(--red);color:#fff;box-shadow:0 10px 24px -10px var(--red)}
+  .btn-primary:hover{background:var(--red-dark)}
+  .btn-ghost{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.45);backdrop-filter:blur(6px)}
+  .btn-wa{background:#25d366;color:#08311a}
+  svg.i{width:20px;height:20px;flex:none}
+
+  /* NAV */
+  header{position:fixed;inset:0 0 auto;z-index:50;transition:background .3s,box-shadow .3s}
+  header.solid{background:rgba(251,246,238,.94);backdrop-filter:blur(10px);box-shadow:0 1px 0 rgba(0,0,0,.06)}
+  .nav{display:flex;align-items:center;justify-content:space-between;height:74px}
+  .logo{display:flex;align-items:center;gap:.7rem;color:#fff;transition:color .3s}
+  header.solid .logo{color:var(--ink)}
+  .logo-mark{width:42px;height:42px;border-radius:50%;background:var(--red);display:grid;place-items:center;color:#fff;font-family:Fraunces,serif;font-weight:800;font-size:1.05rem;border:3px solid var(--green)}
+  .logo b{font-family:Fraunces,serif;font-size:1.3rem;display:block;line-height:1}
+  .logo small{font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;opacity:.8}
+  .menu{display:flex;gap:2rem;font-weight:500;color:#fff}
+  header.solid .menu{color:var(--ink)}
+  .menu a{position:relative}
+  .menu a::after{content:"";position:absolute;left:0;bottom:-4px;height:2px;width:0;background:var(--red);transition:width .25s}
+  .menu a:hover::after{width:100%}
+  .nav .btn{padding:.65rem 1.15rem;font-size:.92rem}
+  .btn{white-space:nowrap}
+  @media(max-width:860px){.menu{display:none}}
+  @media(max-width:480px){.nav .logo small{display:none}}
+
+  /* HERO */
+  .hero{position:relative;min-height:100svh;display:flex;align-items:center;color:#fff;overflow:hidden}
+  .hero-bg{position:absolute;inset:0;background:url(img/buffet.jpg) center/cover;transform:scale(1.08);animation:zoom 18s ease-out forwards}
+  @keyframes zoom{to{transform:scale(1)}}
+  .hero::before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(100deg,rgba(20,10,6,.88) 0%,rgba(20,10,6,.6) 50%,rgba(20,10,6,.25) 100%)}
+  .hero .wrap{position:relative;z-index:2;padding:120px 0 80px}
+  .hero .eyebrow{color:var(--gold)}
+  .hero h1{font-size:clamp(2.6rem,6.5vw,5rem);font-weight:800;max-width:14ch;margin:.8rem 0 1.2rem}
+  .hero h1 em{font-style:normal;color:var(--gold)}
+  .hero p{font-size:1.15rem;max-width:46ch;opacity:.92}
+  .hero-cta{display:flex;flex-wrap:wrap;gap:.9rem;margin-top:2rem}
+  .hero-facts{display:flex;flex-wrap:wrap;gap:2.2rem;margin-top:3rem;padding-top:1.6rem;border-top:1px solid rgba(255,255,255,.2)}
+  .hero-facts div{font-size:.88rem;opacity:.85}
+  .hero-facts strong{display:block;font-family:Fraunces,serif;font-size:1.6rem;color:#fff;opacity:1}
+  .stars{color:var(--gold);letter-spacing:2px}
+
+  /* STRIP */
+  .strip{background:var(--red);color:#fff;overflow:hidden;white-space:nowrap;padding:.9rem 0;font-family:Fraunces,serif;font-size:1.25rem}
+  .strip-track{display:inline-flex;gap:2.5rem;animation:marq 30s linear infinite}
+  .strip-track span::after{content:"✦";margin-left:2.5rem;color:var(--gold)}
+  @keyframes marq{to{transform:translateX(-50%)}}
+
+  section{padding:clamp(70px,10vw,120px) 0}
+  .head{max-width:640px;margin-bottom:3rem}
+  .head h2{font-size:clamp(2rem,4.2vw,3rem);margin:.6rem 0 1rem}
+  .head p{color:var(--muted);font-size:1.08rem}
+  .center{text-align:center;margin-inline:auto}
+
+  /* ABOUT */
+  .about{display:grid;grid-template-columns:1.05fr 1fr;gap:4rem;align-items:center}
+  .about-img{position:relative}
+  .about-img img{border-radius:var(--radius);box-shadow:var(--shadow);aspect-ratio:4/3;object-fit:cover;width:100%}
+  .badge{position:absolute;right:-18px;bottom:-24px;background:var(--green);color:#fff;border-radius:var(--radius);padding:1.1rem 1.4rem;box-shadow:var(--shadow);text-align:center}
+  .badge strong{display:block;font-family:Fraunces,serif;font-size:2rem;line-height:1}
+  .badge span{font-size:.8rem;opacity:.9}
+  .checks{list-style:none;margin-top:1.6rem;display:grid;gap:.85rem}
+  .checks li{display:flex;gap:.8rem;align-items:flex-start}
+  .checks li::before{content:"✓";flex:none;width:26px;height:26px;border-radius:50%;background:var(--green-light);color:var(--green);font-weight:700;display:grid;place-items:center;font-size:.85rem}
+  @media(max-width:860px){.about{grid-template-columns:1fr;gap:3rem}.badge{right:12px}}
+
+  /* MENU CARDS */
+  .menu-sec{background:#fff}
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:1.6rem}
+  .card{background:var(--cream);border-radius:var(--radius);overflow:hidden;transition:transform .3s,box-shadow .3s;display:flex;flex-direction:column}
+  .card:hover{transform:translateY(-6px);box-shadow:var(--shadow)}
+  .card-img{overflow:hidden;aspect-ratio:4/3}
+  .card-img img{width:100%;height:100%;object-fit:cover;transition:transform .6s}
+  .card:hover .card-img img{transform:scale(1.06)}
+  .card-body{padding:1.5rem 1.5rem 1.7rem;flex:1;display:flex;flex-direction:column}
+  .tag{align-self:flex-start;font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.1em;padding:.3rem .7rem;border-radius:999px;background:var(--green-light);color:var(--green);margin-bottom:.8rem}
+  .card h3{font-size:1.45rem;margin-bottom:.5rem}
+  .card p{color:var(--muted);font-size:.97rem;flex:1}
+  .card .more{margin-top:1.1rem;color:var(--red);font-weight:600;display:inline-flex;gap:.4rem;align-items:center}
+  @media(max-width:960px){.cards{grid-template-columns:1fr 1fr}}
+  @media(max-width:640px){.cards{grid-template-columns:1fr}}
+
+  /* FEATURES */
+  .features{display:grid;grid-template-columns:repeat(4,1fr);gap:1.4rem}
+  .feat{padding:1.8rem;border-radius:var(--radius);background:#fff;border:1px solid rgba(0,0,0,.05)}
+  .feat .ic{width:52px;height:52px;border-radius:14px;background:var(--red);color:#fff;display:grid;place-items:center;margin-bottom:1.1rem}
+  .feat .ic svg{width:26px;height:26px}
+  .feat h3{font-size:1.2rem;margin-bottom:.4rem}
+  .feat p{color:var(--muted);font-size:.94rem}
+  @media(max-width:960px){.features{grid-template-columns:1fr 1fr}}
+  @media(max-width:520px){.features{grid-template-columns:1fr}}
+
+  /* GALLERY */
+  .gallery{display:grid;grid-template-columns:2fr 1fr 1fr;grid-template-rows:240px 240px;gap:1rem}
+  .gallery figure{overflow:hidden;border-radius:var(--radius);position:relative}
+  .gallery figure:first-child{grid-row:span 2}
+  .gallery figure:nth-child(4){grid-column:span 2}
+  .gallery img{width:100%;height:100%;object-fit:cover;transition:transform .6s}
+  .gallery figure:hover img{transform:scale(1.05)}
+  .gallery figcaption{position:absolute;left:1rem;bottom:1rem;background:rgba(255,255,255,.92);padding:.35rem .8rem;border-radius:999px;font-size:.82rem;font-weight:600}
+  @media(max-width:760px){.gallery{grid-template-columns:1fr 1fr;grid-template-rows:220px 160px 160px}.gallery figure:first-child{grid-column:span 2;grid-row:auto}.gallery figure:nth-child(4){grid-column:span 2}}
+
+  /* TESTIMONIAL */
+  .quote-sec{background:var(--green);color:#fff;text-align:center}
+  .quote-sec blockquote{font-family:Fraunces,serif;font-size:clamp(1.5rem,3.4vw,2.3rem);max-width:30ch;margin:1.2rem auto;line-height:1.3}
+  .quote-sec .stars{font-size:1.4rem}
+  .quote-sec cite{font-style:normal;opacity:.8}
+
+  /* VISIT */
+  .visit{display:grid;grid-template-columns:1fr 1.15fr;gap:2.5rem;align-items:stretch}
+  .info{background:#fff;border-radius:var(--radius);padding:2.2rem;box-shadow:var(--shadow);display:grid;gap:1.5rem;align-content:start}
+  .info-row{display:flex;gap:1rem}
+  .info-row .ic{width:46px;height:46px;flex:none;border-radius:12px;background:var(--green-light);color:var(--green);display:grid;place-items:center}
+  .info-row h4{font-size:.78rem;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:.15rem}
+  .info-row p{font-weight:600}
+  .status{display:inline-flex;align-items:center;gap:.45rem;font-size:.85rem;font-weight:600;padding:.3rem .75rem;border-radius:999px;margin-top:.4rem}
+  .status::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+  .status.open{background:#e3f6ea;color:#14803c}
+  .status.closed{background:#fde7ea;color:var(--red)}
+  .map{border-radius:var(--radius);overflow:hidden;min-height:420px;box-shadow:var(--shadow)}
+  .map iframe{width:100%;height:100%;min-height:420px;border:0}
+  @media(max-width:860px){.visit{grid-template-columns:1fr}}
+
+  /* CTA */
+  .cta{background:linear-gradient(120deg,rgba(156,12,35,.93),rgba(200,16,46,.85)),url(img/esfihas.jpg) center/cover;color:#fff;border-radius:28px;padding:clamp(2.5rem,6vw,4.5rem);display:flex;flex-wrap:wrap;gap:2rem;align-items:center;justify-content:space-between}
+  .cta h2{font-size:clamp(1.9rem,4vw,2.8rem);max-width:18ch}
+  .cta p{opacity:.9;margin-top:.6rem}
+  .cta .btn-primary{background:#fff;color:var(--red)}
+
+  footer{background:var(--ink);color:#cfc7bd;padding:3.5rem 0 2rem;margin-top:clamp(70px,10vw,120px)}
+  .foot{display:flex;flex-wrap:wrap;gap:2rem;justify-content:space-between;align-items:center}
+  footer .logo{color:#fff}
+  .foot-links{display:flex;gap:1.6rem;font-size:.95rem}
+  .foot-links a:hover{color:#fff}
+  .copy{margin-top:2.2rem;padding-top:1.4rem;border-top:1px solid rgba(255,255,255,.1);font-size:.85rem;opacity:.7}
+
+  .wa-float{position:fixed;right:20px;bottom:20px;z-index:60;width:60px;height:60px;border-radius:50%;background:#25d366;display:grid;place-items:center;box-shadow:0 10px 28px -6px rgba(0,0,0,.4);animation:pulse 2.4s infinite}
+  .wa-float svg{width:32px;height:32px;fill:#fff}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(37,211,102,.55)}70%{box-shadow:0 0 0 18px rgba(37,211,102,0)}100%{box-shadow:0 0 0 0 rgba(37,211,102,0)}}
+
+  .reveal{opacity:0;transform:translateY(28px);transition:opacity .8s ease,transform .8s ease}
+  .reveal.in{opacity:1;transform:none}
+  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.reveal{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+
+<header id="top">
+  <div class="wrap nav">
+    <a href="#" class="logo" aria-label="Nova Vila — início">
+      <span class="logo-mark">NV</span>
+      <span><b>Nova Vila</b><small>Restaurante · Lanchonete · Pizzaria</small></span>
+    </a>
+    <nav class="menu">
+      <a href="#sobre">Sobre</a>
+      <a href="#cardapio">Cardápio</a>
+      <a href="#galeria">Galeria</a>
+      <a href="#visite">Visite</a>
+    </nav>
+    <a class="btn btn-primary js-wa" href="#" target="_blank" rel="noopener">Pedir agora</a>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="hero-bg" role="img" aria-label="Buffet de saladas do Nova Vila"></div>
+  <div class="wrap">
+    <span class="eyebrow">Vila Prudente · São Paulo</span>
+    <h1>Comida caseira, <em>feita com carinho</em> todo dia.</h1>
+    <p>Buffet fresquinho no almoço, marmitas fitness, esfihas e pizzas saindo do forno. Do café da manhã ao jantar, o Nova Vila é o sabor de casa no seu bairro.</p>
+    <div class="hero-cta">
+      <a class="btn btn-primary js-wa" href="#" target="_blank" rel="noopener">
+        <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/></svg>
+        Fazer pedido
+      </a>
+      <a class="btn btn-ghost" href="#cardapio">Ver cardápio</a>
+    </div>
+    <div class="hero-facts">
+      <div><strong><span class="stars">★</span> 4,4</strong>Avaliação no Google</div>
+      <div><strong>6h – 22h</strong>Segunda a domingo</div>
+      <div><strong>3 em 1</strong>Restaurante, lanches & pizzas</div>
+    </div>
+  </div>
+</section>
+
+<div class="strip" aria-hidden="true">
+  <div class="strip-track">
+    <span>Buffet self-service</span><span>Marmitas fitness</span><span>Esfihas artesanais</span><span>Pizzas</span><span>Lanches</span><span>Salgados caseiros</span>
+    <span>Buffet self-service</span><span>Marmitas fitness</span><span>Esfihas artesanais</span><span>Pizzas</span><span>Lanches</span><span>Salgados caseiros</span>
+  </div>
+</div>
+
+<section id="sobre">
+  <div class="wrap about">
+    <div class="about-img reveal">
+      <img src="img/fachada.jpg" alt="Fachada e balcão do Nova Vila Restaurante, Lanchonete & Pizzaria" loading="lazy">
+      <div class="badge"><strong>7 dias</strong><span>por semana abertos</span></div>
+    </div>
+    <div class="reveal">
+      <span class="eyebrow">Nossa casa</span>
+      <h2 style="font-size:clamp(2rem,4.2vw,3rem);margin:.6rem 0 1rem">Um cantinho acolhedor para todas as refeições</h2>
+      <p style="color:var(--muted);font-size:1.08rem">No Nova Vila você encontra aquela comida que lembra a de casa: temperos de verdade, ingredientes frescos e porções bem servidas. Seja para um almoço rápido, um lanche da tarde ou uma pizza com a família, a gente te recebe de portas abertas.</p>
+      <ul class="checks">
+        <li>Salgados e doces caseiros, elogiados pelos nossos clientes</li>
+        <li>Saladas montadas na hora, com legumes e verduras frescos</li>
+        <li>Opções leves e fitness para quem cuida da alimentação</li>
+        <li>Ambiente limpo, iluminado e confortável</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="cardapio" class="menu-sec">
+  <div class="wrap">
+    <div class="head center reveal">
+      <span class="eyebrow">Cardápio</span>
+      <h2>Do almoço à pizza da noite</h2>
+      <p>Três cozinhas em um só endereço. Escolha o que combina com o seu momento.</p>
+    </div>
+    <div class="cards">
+      <article class="card reveal">
+        <div class="card-img"><img src="img/buffet.jpg" alt="Buffet com saladas, tomates, azeitonas e legumes" loading="lazy"></div>
+        <div class="card-body">
+          <span class="tag">Almoço</span>
+          <h3>Buffet self-service</h3>
+          <p>Saladas variadas, legumes, carpaccio, pratos quentes e acompanhamentos renovados todos os dias. Monte o seu prato do seu jeito.</p>
+          <a class="more" href="#visite">Venha almoçar →</a>
+        </div>
+      </article>
+      <article class="card reveal">
+        <div class="card-img"><img src="img/marmitas.jpg" alt="Marmitas com frango grelhado, bife, arroz e legumes" loading="lazy"></div>
+        <div class="card-body">
+          <span class="tag">Delivery & retirada</span>
+          <h3>Marmitas fitness</h3>
+          <p>Frango grelhado, bife, carne moída, arroz soltinho, brócolis e cenoura. Refeições equilibradas, prontas para levar.</p>
+          <a class="more js-wa" href="#" target="_blank" rel="noopener">Encomendar →</a>
+        </div>
+      </article>
+      <article class="card reveal">
+        <div class="card-img"><img src="img/esfihas.jpg" alt="Esfihas abertas de carne, queijo e calabresa" loading="lazy"></div>
+        <div class="card-body">
+          <span class="tag">Lanches & pizzaria</span>
+          <h3>Esfihas & pizzas</h3>
+          <p>Esfihas abertas de carne, queijo e calabresa, massa leve e assada na hora. E à noite, pizzas para dividir com quem você gosta.</p>
+          <a class="more js-wa" href="#" target="_blank" rel="noopener">Pedir agora →</a>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="head reveal">
+      <span class="eyebrow">Por que o Nova Vila</span>
+      <h2>Feito para o seu dia a dia</h2>
+    </div>
+    <div class="features">
+      <div class="feat reveal">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+        <h3>Aberto todo dia</h3><p>Das 6h às 22h, de segunda a domingo. Café, almoço, lanche e jantar.</p>
+      </div>
+      <div class="feat reveal">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10Z"/><path d="M2 21c0-3 1.9-5.4 5.2-6"/></svg></div>
+        <h3>Sempre fresco</h3><p>Ingredientes selecionados e preparo diário, sem atalhos.</p>
+      </div>
+      <div class="feat reveal">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="7" width="13" height="10" rx="1"/><path d="M14 10h4l3 3v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></div>
+        <h3>Delivery</h3><p>Peça pelo WhatsApp ou apps de entrega e receba quentinho.</p>
+      </div>
+      <div class="feat reveal">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg></div>
+        <h3>Sabor de casa</h3><p>Receitas caseiras com o tempero que faz você voltar.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="galeria" style="padding-top:0">
+  <div class="wrap">
+    <div class="head reveal">
+      <span class="eyebrow">Galeria</span>
+      <h2>Bateu a fome?</h2>
+    </div>
+    <div class="gallery reveal">
+      <figure><img src="img/buffet.jpg" alt="Buffet de saladas" loading="lazy"><figcaption>Buffet do dia</figcaption></figure>
+      <figure><img src="img/esfihas.jpg" alt="Esfihas" loading="lazy"><figcaption>Esfihas</figcaption></figure>
+      <figure><img src="img/fachada.jpg" alt="Nosso espaço" loading="lazy"><figcaption>Nosso espaço</figcaption></figure>
+      <figure><img src="img/marmitas.jpg" alt="Marmitas" loading="lazy"><figcaption>Marmitas</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="quote-sec">
+  <div class="wrap reveal">
+    <div class="stars">★★★★★</div>
+    <blockquote>“Salgados e doces caseiros deliciosos. Atendimento atencioso e comida sempre fresquinha.”</blockquote>
+    <cite>Avaliações de clientes no Google · nota média 4,4</cite>
+  </div>
+</section>
+
+<section id="visite">
+  <div class="wrap">
+    <div class="head reveal">
+      <span class="eyebrow">Visite a gente</span>
+      <h2>Estamos na Vila Prudente</h2>
+    </div>
+    <div class="visit">
+      <div class="info reveal">
+        <div class="info-row">
+          <div class="ic"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></div>
+          <div><h4>Endereço</h4><p>R. Cavour, 379 — Vila Prudente<br>São Paulo — SP, 03136-010</p></div>
+        </div>
+        <div class="info-row">
+          <div class="ic"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+          <div><h4>Horário</h4><p>Segunda a domingo, 6h às 22h</p><span class="status" id="status"></span></div>
+        </div>
+        <div class="info-row">
+          <div class="ic"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg></div>
+          <div><h4>Telefone</h4><p><a class="js-tel" href="#"></a></p></div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:.8rem;margin-top:.4rem">
+          <a class="btn btn-wa js-wa" href="#" target="_blank" rel="noopener">WhatsApp</a>
+          <a class="btn btn-primary" href="https://www.google.com/maps/dir/?api=1&destination=R.+Cavour,+379+-+Vila+Prudente,+S%C3%A3o+Paulo+-+SP" target="_blank" rel="noopener">Como chegar</a>
+        </div>
+      </div>
+      <div class="map reveal">
+        <iframe title="Mapa — Nova Vila Restaurante" loading="lazy" referrerpolicy="no-referrer-when-downgrade"
+          src="https://www.google.com/maps?q=R.+Cavour,+379+-+Vila+Prudente,+S%C3%A3o+Paulo+-+SP,+03136-010&output=embed"></iframe>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="wrap">
+  <div class="cta reveal">
+    <div>
+      <h2>Fome agora? A gente resolve.</h2>
+      <p>Faça seu pedido pelo WhatsApp e retire no balcão ou receba em casa.</p>
+    </div>
+    <a class="btn btn-primary js-wa" href="#" target="_blank" rel="noopener">Pedir pelo WhatsApp</a>
+  </div>
+</div>
+
+<footer>
+  <div class="wrap">
+    <div class="foot">
+      <a href="#" class="logo"><span class="logo-mark">NV</span><span><b>Nova Vila</b><small>Restaurante · Lanchonete · Pizzaria</small></span></a>
+      <div class="foot-links">
+        <a href="#sobre">Sobre</a><a href="#cardapio">Cardápio</a><a href="#galeria">Galeria</a><a href="#visite">Visite</a>
+      </div>
+    </div>
+    <div class="copy">© <span id="yr"></span> Nova Vila Restaurante, Lanchonete & Pizzaria · R. Cavour, 379 — Vila Prudente, São Paulo</div>
+  </div>
+</footer>
+
+<a class="wa-float js-wa" href="#" target="_blank" rel="noopener" aria-label="Falar no WhatsApp">
+  <svg viewBox="0 0 32 32"><path d="M16 3a13 13 0 0 0-11.2 19.6L3 29l6.6-1.7A13 13 0 1 0 16 3Zm0 23.7c-2 0-4-.5-5.7-1.6l-.4-.2-3.9 1 1-3.8-.3-.4A10.7 10.7 0 1 1 16 26.7Zm5.9-8c-.3-.2-1.9-1-2.2-1-.3-.1-.5-.2-.7.1l-1 1.2c-.2.2-.4.3-.7.1a8.8 8.8 0 0 1-4.4-3.8c-.3-.6.3-.5 1-1.7.1-.2 0-.4 0-.5l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6a1.2 1.2 0 0 0-.9.4 3.6 3.6 0 0 0-1.1 2.7 6.3 6.3 0 0 0 1.3 3.3 14.4 14.4 0 0 0 5.5 4.9c2 .9 2.8.9 3.9.8a3.3 3.3 0 0 0 2.1-1.5 2.7 2.7 0 0 0 .2-1.5c0-.2-.3-.3-.6-.5Z"/></svg>
+</a>
+
+<script>
+  /* ====== CONFIGURE AQUI ====== */
+  const CONFIG = {
+    whatsapp: "551135860900",          // DDI + DDD + número, só dígitos (troque pelo WhatsApp real)
+    telefone: "(11) 3586-0900",
+    mensagem: "Olá, Nova Vila! Gostaria de fazer um pedido.",
+    abre: 6, fecha: 22                // horário de funcionamento (horas)
+  };
+  /* ============================ */
+
+  const waLink = `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(CONFIG.mensagem)}`;
+  document.querySelectorAll('.js-wa').forEach(a => a.href = waLink);
+  document.querySelectorAll('.js-tel').forEach(a => { a.href = 'tel:+' + CONFIG.whatsapp; a.textContent = CONFIG.telefone; });
+  document.getElementById('yr').textContent = new Date().getFullYear();
+
+  // Aberto / fechado agora (horário de Brasília)
+  const h = Number(new Intl.DateTimeFormat('pt-BR', { hour: 'numeric', hourCycle: 'h23', timeZone: 'America/Sao_Paulo' }).format(new Date()));
+  const st = document.getElementById('status');
+  const open = h >= CONFIG.abre && h < CONFIG.fecha;
+  st.className = 'status ' + (open ? 'open' : 'closed');
+  st.textContent = open ? 'Aberto agora' : `Fechado · abre às ${CONFIG.abre}h`;
+
+  // Header sólido ao rolar
+  const header = document.getElementById('top');
+  const onScroll = () => header.classList.toggle('solid', scrollY > 40);
+  addEventListener('scroll', onScroll, { passive: true }); onScroll();
+
+  // Animações de entrada
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .12 });
+  document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+</script>
+</body>
+</html>
