@@ -302,7 +302,7 @@ export class Player extends Entity {
   updateInteract() {
     let best = null, bd = Infinity;
     for (const e of game.region.entities) { if (!e.interact || e.remove) continue; if (e.interact.cond && !e.interact.cond()) continue; const d = dist(this.x, this.y, e.x, e.y); const r = e.interact.range || 22; if (d < r && d < bd) { bd = d; best = e; } }
-    const inCombat = game.state.base !== S.EXPLORATION && !(best && best.interact.combatOk);
+    const inCombat = game.state.base !== S.EXPLORATION && !(best && best.interact.combatOk) && (game.state.base === S.BOSS || enemiesNear(this.x, this.y, 130).some((e) => e.aggroed));
     this.focus = inCombat ? null : best; setInteract(this.focus ? this.focus.interact.label : null);
   }
 
