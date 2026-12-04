@@ -78,7 +78,7 @@ export function writeSlot(n, data, reason = 'manual') {
   } catch (e) { console.error('save failed', e); events.emit('save-failed', { n }); return false; }
 }
 
-export function deleteSlot(n) { localStorage.removeItem(key(n)); localStorage.removeItem(bak(n)); }
+export function deleteSlot(n) { try { localStorage.removeItem(key(n)); localStorage.removeItem(bak(n)); } catch (e) { /* storage unavailable */ } }
 
 // Called by the game at key moments (missions, bosses, chapters, before big events, on app hide)
 let lastAuto = 0;
