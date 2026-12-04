@@ -1,0 +1,8 @@
+{
+  "appId": "com.forevertogether.game",
+  "appName": "Forever Together",
+  "webDir": "www",
+  "backgroundColor": "#0b0a12",
+  "android": { "backgroundColor": "#0b0a12", "allowMixedContent": false },
+  "ios": { "backgroundColor": "#0b0a12", "contentInset": "never" }
+}

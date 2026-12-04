@@ -1,0 +1,21 @@
+{
+  "name": "forever-together",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Forever Together — RPG mobile pixel art (HTML5 Canvas, sem dependências). Empacotável com Capacitor para Android/iOS.",
+  "scripts": {
+    "start": "python3 -m http.server 8080",
+    "build": "bash tools/build-www.sh",
+    "cap:sync": "bash tools/build-www.sh && npx cap sync",
+    "cap:android": "bash tools/build-www.sh && npx cap add android && npx cap sync android && npx cap open android",
+    "cap:ios": "bash tools/build-www.sh && npx cap add ios && npx cap sync ios && npx cap open ios"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.0",
+    "@capacitor/core": "^6.1.0",
+    "@capacitor/android": "^6.1.0",
+    "@capacitor/ios": "^6.1.0",
+    "@capacitor/app": "^6.0.0"
+  }
+}
