@@ -14,7 +14,7 @@ export class Thug extends Body {
   constructor(sprite, x, y, o = {}) {
     super(x, y);
     this.isEnemy = true; this.sprite = sprite; this.id = o.id || sprite + Math.round(x);
-    this.maxHp = this.hp = Math.round((o.hp || 42) * diff().hp); this.dmg = o.dmg || 8;
+    this.maxHp = this.hp = Math.round((o.hp || 42) * diff().hp); this.dmg = o.dmg || 10;
     this.speed = (o.speed || rand(44, 56)) * diff().aggro; this.h = 52; this.r = 7;
     this.state = 'idle'; this.t = 0; this.cd = rand(0.4, 1.2); this.aggro = !!o.aggro; this.xp = o.xp ?? 20;
     this.side = 1; this.offY = rand(-12, 12); this.offT = rand(1, 3); this.hasToken = false; this.once = new Set();
@@ -40,7 +40,7 @@ export class Thug extends Body {
         if (!this.struck) { this.struck = true; if (!P.dead) strike(this, [P], { reach: 24, dmg: this.dmg, kb: 70 }); }
         if (this.t <= 0) { this.state = 'recover'; this.t = 0.5; }
         break;
-      case 'recover': if (this.t <= 0) { this.state = 'idle'; this.cd = rand(0.9, 1.8) / diff().aggro; this.drop(); } break;
+      case 'recover': if (this.t <= 0) { this.state = 'idle'; this.cd = rand(0.7, 1.5) / diff().aggro; this.drop(); } break;
       case 'hurt': if (this.t <= 0 && this.z <= 0) this.state = 'idle'; break;
       case 'down': if (this.t <= 0) { this.state = 'getup'; this.t = 0.35; this.inv = 0.5; } break;
       case 'getup': if (this.t <= 0) { this.state = 'idle'; this.cd = Math.max(this.cd, 0.4); } break;
@@ -70,8 +70,13 @@ export class Thug extends Body {
   takeHit(dmg, o) {
     if (this.dead) return false;
     if (!this.aggro && !this.puppet) this.aggro = true;
-    this.hp -= dmg; this.flash = 1; this.kx = o.dir * o.kb; this.facing = -o.dir; this.drop();
-    if (this.hp <= 0) { this.die(o); return true; }
+    this.hp -= dmg; this.flash = 1;
+    if (this.hp <= 0) { this.kx = o.dir * o.kb; this.facing = -o.dir; this.drop(); this.die(o); return true; }
+    // committed swings and repeated stagger don't get interrupted by light hits (no stun-lock)
+    const now = game.time; this.stg = (this.stg || []).filter((t) => now - t < 2.2);
+    const committed = (this.state === 'windup' && this.t < 0.18) || this.state === 'strike';
+    if (!o.knock && (committed || this.stg.length >= 3)) { this.kx = o.dir * 12; return 'armor'; }
+    this.stg.push(now); this.kx = o.dir * o.kb; this.facing = -o.dir; this.drop();
     if (o.knock) { this.state = 'down'; this.t = 0.85; this.vz = 160; this.inv = 0.2; }
     else { this.state = 'hurt'; this.t = 0.3; if (this.z > 0) this.vz = Math.max(this.vz, 60); }
     return true;
