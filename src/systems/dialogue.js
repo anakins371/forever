@@ -2,30 +2,31 @@
 import { game } from '../core/game.js';
 import { S } from '../core/state.js';
 import { blip, sfx } from '../core/audio.js';
-import { getPortrait } from '../art/sprites.js';
-import { lookOf } from '../entities/npc.js';
+import { portraitURL as spritePortrait } from '../art/sprites.js';
 import { esc } from '../core/util.js';
 import { showControls } from '../core/input.js';
 
 export const SPEAKERS = {
-  gui: { name: 'Gui', img: { '': 'gui.webp', neutral: 'gui_neutral.webp', smirk: 'gui_smirk.webp', angry: 'gui_angry.webp', sad: 'gui_neutral.webp' }, pitch: -60 },
-  fe: { name: 'Fê', img: { '': 'fe.webp', happy: 'fe_happy.webp', love: 'fe_love.webp', neutral: 'fe_neutral.webp', sad: 'fe_neutral.webp' }, pitch: 120 },
-  rafa: { name: 'Rafa', look: 'rafa', pitch: -20 }, lucia: { name: 'Dona Lúcia', look: 'lucia', pitch: 60 }, jorge: { name: 'Seu Jorge', look: 'jorge', pitch: -90 },
-  marta: { name: 'Detetive Marta', look: 'marta', pitch: 20 }, bia: { name: 'Bia', look: 'bia', pitch: 90 }, ze: { name: 'Tio Zé', look: 'ze', pitch: -110 },
-  leo: { name: 'Léo', look: 'leo', pitch: 30 }, heitor: { name: 'Heitor', look: 'heitor', pitch: -40 }, padre: { name: 'Celebrante', look: 'padre', pitch: -70 },
-  brutus: { name: 'Brutus', look: 'brutus', pitch: -140 }, navalha: { name: 'Navalha', look: 'navalha', pitch: 70 }, ferro: { name: 'Ferro', look: 'ferro', pitch: -150 },
-  corvo: { name: 'Corvo', look: 'corvo', pitch: -30 }, cinza: { name: 'Cinza', look: 'cinza', pitch: -80 }, valen: { name: 'Dante Valen', look: 'valen', pitch: -100 },
-  capanga: { name: 'Capanga', look: 'capanga', pitch: -100 }, civ1: { name: 'Morador', look: 'civ1', pitch: 0 }, civ2: { name: 'Moradora', look: 'civ2', pitch: 80 }, civ3: { name: 'Trabalhador', look: 'civ3', pitch: -40 },
-  cop: { name: 'Policial', look: 'cop', pitch: -30 }, radio: { name: 'Rádio', pitch: -200 },
+  gui: { name: 'Gui', por: 'gui', pitch: -60 },
+  gui_serio: { name: 'Gui', por: 'gui_serio', pitch: -70 },
+  fe: { name: 'Fê', por: 'fe', pitch: 120 },
+  arnaldo: { name: 'Seu Arnaldo', por: 'idoso', pitch: -110 },
+  tonho: { name: 'Seu Tonho', por: 'vendedor', pitch: -40 },
+  musico: { name: 'Músico', por: 'musico', pitch: -20 },
+  moca: { name: 'Moça', por: 'moca', pitch: 90 },
+  garota: { name: 'Garota', por: 'garota', pitch: 140 },
+  senhora: { name: 'Dona Cida', por: 'senhora', pitch: 60 },
+  jovem: { name: 'Corredor', por: 'jovem', pitch: 10 },
+  vigia: { name: 'Vigia', por: 'vigia', pitch: -150 },
+  capanga: { name: 'Capanga', por: 'thug_a', pitch: -100 },
+  capanga2: { name: 'Capanga', por: 'thug_b', pitch: -90 },
+  capanga3: { name: 'Capanga', por: 'thug_c', pitch: -80 },
 };
 
 let root, box, typing = null, advanceRes = null, open = false;
-const imgCache = {};
 function portraitURL(sp, mood) {
   const S2 = SPEAKERS[sp]; if (!S2) return null;
-  if (S2.img) return 'assets/img/' + (S2.img[mood] || S2.img['']);
-  if (S2.look) return getPortrait(lookOf(S2.look), mood);
-  return null;
+  return spritePortrait(mood === 'serio' && sp === 'gui' ? 'gui_serio' : S2.por);
 }
 function ensure() {
   if (root) return; root = document.getElementById('dialogue');
@@ -49,7 +50,7 @@ function render(sp, mood, narration) {
   if (!box) { root.innerHTML = `<div class="dlg"><div class="dlg-por"></div><div class="dlg-box panel"><div class="dlg-name"></div><div class="dlg-text"></div><div class="dlg-next">▼</div></div></div>`; box = root.firstElementChild; }
   box.classList.toggle('narration', !!narration);
   const por = box.querySelector('.dlg-por'); por.classList.toggle('none', !url); if (url) { por.style.backgroundImage = `url(${url})`; }
-  por.classList.toggle('right', sp !== 'gui' && sp !== 'fe' && !!url);
+  por.classList.toggle('right', sp !== 'gui' && sp !== 'gui_serio' && !!url); box.classList.toggle('right', sp !== 'gui' && sp !== 'gui_serio' && !!url);
   box.querySelector('.dlg-name').textContent = S2 ? S2.name : (sp || '');
   return box.querySelector('.dlg-text');
 }
@@ -57,7 +58,7 @@ function render(sp, mood, narration) {
 function typeText(el, text, pitch) {
   return new Promise((res) => {
     const html = esc(text).replace(/\*(.+?)\*/g, '<em>$1</em>');
-    const plain = text.replace(/\*/g, ''); let i = 0; const speed = 48 * (game.settings.textSpeed || 1);
+    const plain = text.replace(/\*/g, ''); let i = 0; const speed = (game.settings.fastText ? 140 : 46) * (game.settings.textSpeed || 1);
     const t0 = performance.now(); el.innerHTML = ''; box.querySelector('.dlg-next').style.visibility = 'hidden';
     const finish = () => { el.innerHTML = html; typing = null; box.querySelector('.dlg-next').style.visibility = 'visible'; cancelAnimationFrame(raf); res(); };
     let raf;

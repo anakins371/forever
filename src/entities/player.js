@@ -1,331 +1,240 @@
-// PLAYER SYSTEM — Gui: movement, combos, heavy, dodge (i-frames), block/parry/counter, skills, ultimates.
-import { Entity } from './entity.js';
+// GUI — the player. Walk/run on the band, 3-hit combo, dodge with i-frames, INVESTIDA skill
+// (energy), hurt/knockdown, death, contextual interaction, cutscene puppeting.
 import { game } from '../core/game.js';
 import { events } from '../core/events.js';
 import { input, setInteract, setCooldown, setBtnState } from '../core/input.js';
-import { stats, rank, defReduction } from '../systems/progression.js';
-import { hitEnemy, selectTarget, enemiesNear, diff } from '../systems/combat.js';
-import { SKILLS } from '../data/skills.js';
-import { GUI_SKINS } from '../data/characters.js';
-import { fx } from '../world/fx.js';
-import { camera } from '../core/camera.js';
 import { sfx } from '../core/audio.js';
-import { angle, angDiff, dist, clamp, rand } from '../core/util.js';
-import { S } from '../core/state.js';
+import { fx } from '../world/fx.js';
+import { Body, drawMarker } from './entity.js';
+import { strike, enemies, autoTarget } from '../systems/combat.js';
+import { maxHp, maxEnergy, baseDamage } from '../systems/progression.js';
+import { clamp, approach } from '../core/util.js';
+import { GROUND_TOP, GROUND_BOT } from '../art/scenery.js';
+import { camera } from '../core/camera.js';
 
-const LIGHT = [{ m: 1.0, t: [0.05, 0.08, 0.15], reach: 20, arc: 1.1, push: 30 }, { m: 1.0, t: [0.05, 0.08, 0.15], reach: 20, arc: 1.1, push: 30 }, { m: 1.25, t: [0.07, 0.09, 0.2], reach: 22, arc: 1.3, push: 50 }];
+const WALK = 58, RUN = 98, DEPTH = 0.55;
+const COMBO = [
+  { anim: 'jab', start: 0.06, act: 0.08, rec: 0.16, mult: 1, reach: 26, kb: 45, s: 'swing' },
+  { anim: 'cross', start: 0.07, act: 0.08, rec: 0.19, mult: 1.15, reach: 28, kb: 55, s: 'swing' },
+  { anim: 'impact', start: 0.12, act: 0.1, rec: 0.32, mult: 1.8, reach: 32, kb: 170, knock: true, s: 'swingHeavy' },
+];
+export const SKILL_COST = 35, SKILL_CD = 2.4, DODGE_CD = 0.45;
 
-export class Player extends Entity {
-  constructor() {
-    super(0, 0); this.kind = 'player'; this.r = 5;
-    const s = stats(); const d = game.data.player;
-    this.hp = Math.min(d.hp, s.maxHp); this.energy = Math.min(d.energy, s.maxEn); this.ult = d.ult || 0;
-    this.state = 'idle'; this.stateT = 0; this.combo = 0; this.comboWin = 0; this.hitSet = new Set();
-    this.dodgeCd = 0; this.iframes = 0; this.blockT = 0; this.cds = {}; this.buffs = {}; this.nextCrit = false; this.oath = 0;
-    this.aim = Math.PI / 2; this.lockTarget = null; this.comboCount = 0; this.comboT = 0; this.knockX = 0; this.knockY = 0;
-    this.slashT = 0; this.slashAng = 0; this.slashR = 20; this.cine = false; this.stepT = 0; this.moveDirX = 0; this.moveDirY = 1;
-    this.skill = null; this.skillT = 0; this.finisher = false;
+export class Player extends Body {
+  constructor(x, y) {
+    super(x, y);
+    this.isPlayer = true; this.id = 'gui'; this.sprite = 'gui'; this.h = 50; this.r = 7;
+    const d = game.data.player; this.hp = clamp(d.hp, 1, maxHp()); this.energy = clamp(d.energy, 0, maxEnergy());
+    this.state = 'idle'; this.t = 0; this.combo = 0; this.comboT = 0; this.dodgeCd = 0; this.skillCd = 0;
+    this.once = new Set(); this.ghosts = []; this.cine = false; this.cineTarget = null; this.pose = null;
+    this.target = null; this.lockOut = 0; this.combatT = 0; this.deathT = 0; this.light = null;
+    this.locked = { skill: false, dodge: false, attack: false }; // tutorial gating
   }
-  get look() { return GUI_SKINS[game.data.player.skin] || GUI_SKINS.casual; }
-  set look(v) { }
-  ultimateId() { return game.data.player.ultimate; }
-  facingAngle() { return this.aim; }
-  heal(n, silent = false) { const m = stats().maxHp; const before = this.hp; this.hp = Math.min(m, this.hp + n); if (!silent && this.hp > before) { fx.num(this.x, this.y - 26, '+' + Math.round(this.hp - before), '#5fd18a'); } }
-  setState(s) { this.state = s; this.stateT = 0; }
+  get busy() { return this.state !== 'idle' && this.state !== 'move'; }
+  inCombat() { return this.combatT > 0; }
 
   update(dt) {
-    this.baseUpdate(dt);
-    const s = stats(); const ctl = game.state.playerControl && !this.cine;
-    // timers
-    this.stateT += dt; this.dodgeCd = Math.max(0, this.dodgeCd - dt); this.iframes = Math.max(0, this.iframes - dt); this.comboWin = Math.max(0, this.comboWin - dt); this.slashT = Math.max(0, this.slashT - dt);
-    for (const k in this.cds) this.cds[k] = Math.max(0, this.cds[k] - dt);
-    for (const k in this.buffs) { this.buffs[k].t -= dt; if (this.buffs[k].t <= 0) delete this.buffs[k]; }
-    if (this.oath > 0) { this.oath -= dt; if (Math.random() < 0.3) fx.burst(this.x, this.y - 10, 1, { col: ['#ff8fc0', '#ffd060'], life: 0.5, up: 20, grav: -20, glow: true }); }
-    if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0) this.comboCount = 0; }
-    if (game.state.base !== S.TITLE) this.energy = Math.min(s.maxEn, this.energy + s.enRegen * diff().regen * dt);
-    // out of combat slow HP regen (exploration only)
-    if (game.state.base === S.EXPLORATION && this.state !== 'dead') this.hp = Math.min(s.maxHp, this.hp + s.maxHp * 0.012 * dt);
-    if (this.lockTarget && (this.lockTarget.dead || this.lockTarget.remove || dist(this.x, this.y, this.lockTarget.x, this.lockTarget.y) > 240)) this.setLock(null);
+    this.physics(dt);
+    this.dodgeCd -= dt; this.skillCd -= dt; this.comboT -= dt; this.lockOut -= dt;
+    // close enemies keep Gui in his fighting stance
+    let near = false; for (const e of enemies()) if (e.aggro && Math.abs(e.x - this.x) < 170) { near = true; break; }
+    this.combatT = near ? 1.5 : this.combatT - dt;
+    if (this.dead) { this.updateDeath(dt); return; }
+    if (this.cine) { this.updateCine(dt); this.syncData(); return; }
+    if (!game.state.playerControl) { if (!this.busy || this.state === 'interact') { this.state = 'idle'; this.vx = this.vy = 0; } setInteract(null); this.updateState(dt, false); return; }
+    this.updateState(dt, true);
+    if (!this.busy) this.findInteract(); else setInteract(null);
+    // energy regen (slower while swinging)
+    this.energy = Math.min(maxEnergy(), this.energy + dt * (this.busy ? 4 : 9));
+    this.syncData(); this.updateButtons();
+  }
+  syncData() { const d = game.data.player; d.hp = Math.round(this.hp); d.energy = Math.round(this.energy); }
 
-    if (this.state === 'dead') { this.pose = 'dead'; return; }
-    if (!ctl) { this.updateCine(dt); this.updateHud(s); return; }
-
-    // knockback decay
-    if (this.knockX || this.knockY) { this.move(this.knockX * dt, this.knockY * dt); this.knockX *= Math.pow(0.002, dt); this.knockY *= Math.pow(0.002, dt); if (Math.abs(this.knockX) + Math.abs(this.knockY) < 4) this.knockX = this.knockY = 0; }
-
-    const mv = input.move; const moving = mv.mag > 0.05;
-    if (moving) { this.moveDirX = mv.x; this.moveDirY = mv.y; }
+  updateState(dt, ctl) {
+    const S = game.stage;
     switch (this.state) {
-      case 'idle': case 'walk': {
-        const sp = s.speed * (0.45 + 0.55 * mv.mag) * (this.buffs.slow ? 0.6 : 1);
-        this.vx = mv.x * sp; this.vy = mv.y * sp;
-        if (moving) { this.move(this.vx * dt, this.vy * dt); this.aim = Math.atan2(mv.y, mv.x); this.setDirFromVec(mv.x, mv.y); this.state = 'walk'; this.stepT -= dt; if (this.stepT <= 0) { this.stepT = 0.32; if (Math.random() < 0.5) fx.dust(this.x, this.y, 1); } }
-        else { this.vx = this.vy = 0; this.state = 'idle'; }
-        if (this.lockTarget) { this.aim = angle(this.x, this.y, this.lockTarget.x, this.lockTarget.y); if (!moving) this.setDirFromVec(Math.cos(this.aim), Math.sin(this.aim)); }
-        this.pose = moving ? 'walk' : 'idle'; this.animate(dt, moving, 0.55 + mv.mag * 0.6);
-        this.handleActions(s);
+      case 'idle': case 'move': {
+        const m = ctl ? input.move : { x: 0, y: 0, mag: 0 };
+        const sp = m.mag > 0.62 ? RUN : WALK;
+        this.vx = approach(this.vx, m.x * sp, 900 * dt); this.vy = approach(this.vy, m.y * sp * DEPTH, 700 * dt);
+        if (Math.abs(m.x) > 0.15) this.facing = m.x > 0 ? 1 : -1;
+        S.moveEntity(this, this.vx * dt, this.vy * dt);
+        const moving = Math.abs(this.vx) > 6 || Math.abs(this.vy) > 4;
+        this.state = moving ? 'move' : 'idle';
+        if (moving) { this.setAnim('run'); this.stepT = (this.stepT || 0) + dt * (Math.abs(this.vx) > 80 ? 1.5 : 1); if (this.stepT > 0.32) { this.stepT = 0; if (Math.abs(this.vx) > 80) fx.dust(this.x - this.facing * 4, this.y, 1); } }
+        if (!ctl) break;
+        if (input.buffered('attack') && !this.locked.attack) this.startAttack(this.comboT > 0 ? this.combo : 0);
+        else if (input.buffered('dodge') && !this.locked.dodge && this.dodgeCd <= 0) this.startDodge();
+        else if (input.buffered('skill') && !this.locked.skill) this.startSkill();
+        else if (input.buffered('interact', 0.15)) this.doInteract();
         break;
       }
-      case 'attack': this.updateAttack(dt, s); break;
-      case 'heavy': this.updateHeavy(dt, s); break;
+      case 'attack': {
+        const c = COMBO[this.combo]; this.t += dt;
+        if (this.t < c.start) { this.laneAssist(dt); S.moveEntity(this, this.facing * 26 * dt, 0); }
+        else if (!this.struck) {
+          this.struck = true; sfx(c.s);
+          const hits = strike(this, enemies(), { reach: c.reach, dmg: baseDamage() * c.mult, kb: c.kb, knock: c.knock, heavy: c.knock, once: this.once });
+          if (!hits.length) S.moveEntity(this, this.facing * 3, 0);
+        }
+        const total = c.start + c.act + c.rec;
+        if (ctl && this.t > c.start + c.act * 0.5) {
+          if (this.combo < 2 && input.buffered('attack', 0.3)) { this.startAttack(this.combo + 1); break; }
+          if (input.buffered('dodge', 0.12) && this.dodgeCd <= 0 && !this.locked.dodge) { this.startDodge(); break; }
+          if (input.buffered('skill', 0.12) && !this.locked.skill) { if (this.startSkill()) break; }
+        }
+        if (this.t >= total) { this.state = 'idle'; this.comboT = this.combo < 2 ? 0.35 : 0; this.combo = this.combo < 2 ? this.combo + 1 : 0; if (this.comboT <= 0) this.combo = 0; }
+        break;
+      }
       case 'dodge': {
-        const t = this.stateT, D = 0.28; const sp = s.speed * 2.9 * (1 - t / D * 0.6);
-        this.move(Math.cos(this.dodgeAng) * sp * dt, Math.sin(this.dodgeAng) * sp * dt); this.pose = 'dodge';
-        if (t >= D) { this.setState('idle'); if (input.down('block')) this.startBlock(); }
+        this.t += dt; const k = this.t / 0.3;
+        S.moveEntity(this, this.dodgeDir * 200 * (1 - k * 0.7) * dt, this.dodgeY * 60 * dt);
+        if (Math.floor(this.t * 40) % 2 === 0) this.ghosts.push({ x: this.x, y: this.y, a: 0.45, f: this.facing });
+        if (this.t >= 0.3) { this.state = 'idle'; this.vx = this.dodgeDir * 40; }
         break;
       }
-      case 'block': {
-        this.pose = 'block'; this.blockT += dt; this.vx = this.vy = 0;
-        if (moving) { this.move(mv.x * s.speed * 0.3 * dt, mv.y * s.speed * 0.3 * dt); }
-        if (this.lockTarget) this.aim = angle(this.x, this.y, this.lockTarget.x, this.lockTarget.y); else if (moving) this.aim = Math.atan2(mv.y, mv.x);
-        this.setDirFromVec(Math.cos(this.aim), Math.sin(this.aim));
-        if (!input.down('block')) this.setState('idle');
-        if (input.pressed('dodge') && this.dodgeCd <= 0) this.startDodge(s);
+      case 'skill': {
+        this.t += dt;
+        if (this.t < 0.12) { this.laneAssist(dt * 2); }
+        else if (this.t < 0.36) {
+          if (!this.rushStarted) { this.rushStarted = true; sfx('skill'); camera_shake(); }
+          S.moveEntity(this, this.facing * 250 * dt, 0);
+          this.ghosts.push({ x: this.x, y: this.y, a: 0.5, f: this.facing, red: true });
+          strike(this, enemies(), { reach: 22, back: 10, depth: 13, dmg: baseDamage() * 2.2, kb: 220, knock: true, heavy: true, once: this.once });
+        } else if (this.t >= 0.66) this.state = 'idle';
         break;
       }
-      case 'hurt': { this.pose = 'hurt'; if (this.stateT > 0.28) this.setState('idle'); break; }
-      case 'skill': this.updateSkill(dt, s); break;
+      case 'hurt': {
+        this.t -= dt; if (this.t <= 0 && this.z <= 0) { if (this.knocked) { this.knocked = false; this.state = 'getup'; this.t = 0.32; this.inv = Math.max(this.inv, 0.6); } else this.state = 'idle'; }
+        break;
+      }
+      case 'getup': { this.t -= dt; if (this.t <= 0) this.state = 'idle'; break; }
+      case 'interact': { this.t -= dt; if (this.t <= 0) this.state = 'idle'; break; }
+      default: this.state = 'idle';
     }
-    this.updateInteract();
-    this.updateHud(s);
+    for (const g of this.ghosts) g.a -= dt * 2.2;
+    this.ghosts = this.ghosts.filter((g) => g.a > 0).slice(-8);
+  }
+  laneAssist(dt) {
+    const t = this.target; if (!t || t.dead) return;
+    const dy = t.y - this.y; if (Math.abs(dy) > 1) game.stage.moveEntity(this, 0, clamp(dy, -70 * dt, 70 * dt));
+  }
+  startAttack(i) {
+    this.state = 'attack'; this.combo = i; this.t = 0; this.struck = false; this.once = new Set(); this.vx = this.vy = 0;
+    this.target = game.settings.autoTarget ? autoTarget(this) : null;
+    if (this.target) this.faceTo(this.target.x);
+    else if (Math.abs(input.move.x) > 0.2) this.facing = input.move.x > 0 ? 1 : -1;
+    this.setAnim(COMBO[i].anim);
+  }
+  startDodge() {
+    this.state = 'dodge'; this.t = 0; this.dodgeCd = DODGE_CD; this.inv = 0.28; this.vy = 0;
+    this.dodgeDir = Math.abs(input.move.x) > 0.2 ? Math.sign(input.move.x) : -this.facing;
+    this.dodgeY = Math.abs(input.move.y) > 0.3 ? Math.sign(input.move.y) : 0;
+    sfx('dodge'); fx.dust(this.x, this.y, 3); events.emit('player-dodge');
+  }
+  startSkill() {
+    if (this.skillCd > 0) return false;
+    if (this.energy < SKILL_COST) { sfx('denied'); fx.text(this.x, this.y - 58, 'SEM ENERGIA', '#7ab8ff'); return false; }
+    this.energy -= SKILL_COST; this.skillCd = SKILL_CD; this.state = 'skill'; this.t = 0; this.rushStarted = false; this.once = new Set(); this.inv = 0.4;
+    this.target = game.settings.autoTarget ? autoTarget(this, 120) : null; if (this.target) this.faceTo(this.target.x);
+    else if (Math.abs(input.move.x) > 0.2) this.facing = input.move.x > 0 ? 1 : -1;
+    events.emit('player-skill'); return true;
+  }
+  onLandHit() { this.energy = Math.min(maxEnergy(), this.energy + 3); }
+
+  // ---------------- damage ----------------
+  takeHit(dmg, o) {
+    if (this.dead || this.inv > 0 || this.cine) return false;
+    this.hp -= dmg; this.flash = 1; this.tintA = 0.8; this.combo = 0; this.comboT = 0;
+    this.kx = o.dir * (o.kb || 60); this.facing = -o.dir || this.facing; sfx('hurt');
+    this.syncData(); events.emit('player-hurt', { dmg });
+    if (this.hp <= 0) { this.hp = 0; this.die(o.dir); return true; }
+    if (o.knock) { this.state = 'hurt'; this.knocked = true; this.t = 0.55; this.vz = 150; this.inv = 0.9; }
+    else { this.state = 'hurt'; this.knocked = false; this.t = 0.28; this.inv = 0.45; }
+    return true;
+  }
+  heal(n) { const h = Math.min(maxHp() - this.hp, n); this.hp += h; fx.num(this.x, this.y - 58, '+' + Math.round(h), '#6af0a0', true); fx.burst(this.x, this.y - 20, 8, { col: ['#6af0a0', '#c0ffd8'], up: 30, grav: -20, life: 0.6, glow: true }); this.syncData(); }
+  die(dir) {
+    this.dead = true; this.state = 'dead'; this.deathT = 0; this.vz = 130; this.kx = dir * 90; this.inv = 99;
+    game.data.stats.deaths++; game.timeScale = 0.35; setTimeout(() => (game.timeScale = 1), 700);
+    setInteract(null); events.emit('player-dead');
+  }
+  updateDeath(dt) { this.deathT += dt; }
+  revive(x, y) {
+    this.dead = false; this.state = 'idle'; this.hp = maxHp(); this.energy = maxEnergy(); this.inv = 1; this.rot = 0; this.alpha = 1; this.z = 0; this.vz = 0; this.kx = 0; this.flash = 0; this.tintA = 0;
+    if (x !== undefined) { this.x = x; this.y = y; } this.syncData();
   }
 
+  // ---------------- interaction ----------------
+  findInteract() {
+    const S = game.stage; let best = null, bd = 1e9;
+    const consider = (o, label) => {
+      const dx = Math.abs(o.x - this.x), dy = Math.abs(o.y - this.y); const rr = o.range || 26;
+      if (dx > rr || dy > 18) return; const d = dx + dy * 1.5; if (d < bd) { bd = d; best = { o, label }; }
+    };
+    for (const s of S.spots) if (!s.done && (!s.cond || s.cond())) consider(s, s.label);
+    for (const e of S.entities) if (e.talk && !e.dead && !e.remove && (!e.talkCond || e.talkCond())) consider(e, 'CONVERSAR');
+    this.interact = best; setInteract(best ? best.label : null);
+  }
+  doInteract() {
+    const it = this.interact; if (!it || this.lockOut > 0) return;
+    const o = it.o; this.faceTo(o.x); this.state = 'interact'; this.t = 0.3; this.vx = this.vy = 0; this.lockOut = 0.4;
+    sfx('click'); setInteract(null); input.clearAll();
+    if (o.talk) { o.faceTo?.(this.x); o.talk(o); } else { if (o.once !== false) o.done = true; o.fn(o); }
+  }
+
+  // ---------------- cutscenes ----------------
   updateCine(dt) {
-    // cutscene/dialogue driven: move toward cine target if set
-    if (this.cineTarget) {
-      const t = this.cineTarget; const d = dist(this.x, this.y, t.x, t.y);
-      t.t = (t.t || 0) + dt; if (d < 2 || t.t > 8) { this.cineTarget = null; this.pose = 'idle'; t.done?.(); }
-      else { const sp = Math.min(d, (t.speed || 60) * dt); const a = angle(this.x, this.y, t.x, t.y); this.x += Math.cos(a) * sp; this.y += Math.sin(a) * sp; this.setDirFromVec(Math.cos(a), Math.sin(a)); this.pose = 'walk'; this.animate(dt, true, 0.9); }
-    } else if (this.pose === 'walk') this.pose = 'idle';
-    setInteract(null);
+    const T = this.cineTarget;
+    if (T) {
+      const dx = T.x - this.x, dy = T.y - this.y, d = Math.hypot(dx, dy);
+      if (d < 1.5) { this.x = T.x; this.y = T.y; this.cineTarget = null; this.vx = 0; T.done(); }
+      else { const s = Math.min(d, T.speed * dt); this.x += (dx / d) * s; this.y += (dy / d) * s; this.vx = (dx / d) * T.speed; if (Math.abs(dx) > 0.5) this.facing = Math.sign(dx); this.setAnim('run'); }
+    } else this.vx = 0;
+    this.y = clamp(this.y, GROUND_TOP + 3, GROUND_BOT);
   }
 
-  handleActions(s) {
-    const P = game.data.player;
-    if (input.pressed('lock')) this.toggleLock();
-    if (input.pressed('dodge') && this.dodgeCd <= 0) return this.startDodge(s);
-    if (input.down('block')) return this.startBlock();
-    if (input.buffered('attack')) return this.startAttack(0, s);
-    if (input.buffered('heavy')) return this.startHeavy(s, false);
-    if (input.pressed('skill1')) return this.useSkill(P.slots[0], 'skill1', s);
-    if (input.pressed('skill2')) return this.useSkill(P.slots[1], 'skill2', s);
-    if (input.pressed('ult')) return this.useUlt(s);
-    if (input.pressed('interact') && this.focus) { const f = this.focus; input.consume('interact'); f.interact.fn(f); }
+  updateButtons() {
+    setCooldown('dodge', this.dodgeCd / DODGE_CD); setCooldown('skill', this.skillCd / SKILL_CD);
+    setBtnState('skill', { disabled: this.energy < SKILL_COST, cost: SKILL_COST });
   }
 
-  autoAim(range = 70) {
-    const st = game.settings; if (!st.autoTarget && !this.lockTarget) return null;
-    const t = selectTarget(this, range); if (!t) return null;
-    const a = angle(this.x, this.y, t.x, t.y);
-    const mvMag = input.move.mag; const want = mvMag > 0.3 ? Math.atan2(input.move.y, input.move.x) : this.aim;
-    if (this.lockTarget || Math.abs(angDiff(want, a)) < 0.6 + st.aimAssist * 1.6) { this.aim = a; this.setDirFromVec(Math.cos(a), Math.sin(a)); return t; }
-    return null;
-  }
-
-  // ---------- light combo ----------
-  startAttack(step, s) {
-    if (input.move.mag > 0.3 && !this.lockTarget) this.aim = Math.atan2(input.move.y, input.move.x);
-    const t = this.autoAim(); this.setDirFromVec(Math.cos(this.aim), Math.sin(this.aim));
-    this.combo = step; this.setState('attack'); this.hitSet.clear(); this.pose = 'attack'; this.queued = null;
-    // lunge to close distance on target
-    this.lunge = t ? clamp(dist(this.x, this.y, t.x, t.y) - (t.r + 14 + s.range), 0, 16) : 4;
-    sfx('swing');
-  }
-  updateAttack(dt, s) {
-    const A = LIGHT[this.combo]; const sp = s.atkSpeed; const [st, ac, rc] = A.t.map((x) => x / sp); const t = this.stateT;
-    if (t < st + ac && this.lunge > 0) { const d = Math.min(this.lunge, 160 * dt); this.lunge -= d; this.move(Math.cos(this.aim) * d, Math.sin(this.aim) * d); }
-    if (t >= st && t < st + ac) { this.swingHit(A.reach + s.range, A.arc, A.m, { push: A.push }); if (this.slashT <= 0) { this.slashT = 0.12; this.slashAng = this.aim; this.slashR = A.reach + s.range; this.slashCol = '#fff'; } }
-    if (input.pressed('attack')) this.queued = 'attack'; if (input.pressed('heavy')) this.queued = 'heavy'; if (input.pressed('dodge')) this.queued = 'dodge';
-    if (t >= st + ac * 0.6) {
-      // cancel windows
-      if (this.queued === 'dodge' && this.dodgeCd <= 0) return this.startDodge(s);
-      if (this.queued === 'attack' && this.combo < 2) return this.startAttack(this.combo + 1, s);
-      if (this.queued === 'heavy') return this.startHeavy(s, this.combo === 2);
-    }
-    if (t >= st + ac + rc) { this.setState('idle'); this.comboWin = 0.3; if (this.queued === 'attack') { this.startAttack(this.combo < 2 ? this.combo + 1 : 0, s); } }
-  }
-  swingHit(reach, arc, mult, opts = {}) {
-    for (const e of enemiesNear(this.x, this.y, reach + 14)) {
-      if (this.hitSet.has(e)) continue;
-      const a = angle(this.x, this.y - 4, e.x, e.y - 6); const d = dist(this.x, this.y, e.x, e.y) - e.r;
-      if (d <= reach && Math.abs(angDiff(this.aim, a)) <= arc) {
-        this.hitSet.add(e); const r = hitEnemy(e, mult, opts);
-        if (r && !r.blocked) { const kb = opts.push || 30; e.knock(Math.cos(a) * kb * 3, Math.sin(a) * kb * 3); if (opts.stun) e.stun(opts.stun); }
-      }
-    }
-    // breakable props (secret walls) — heavy attacks only
-    if (opts.heavy && game.region) for (const p of game.region.props) if (p.P.breakable && dist(this.x, this.y, p.x, p.y - 6) < reach + 14) { events.emit('break-prop', { p }); }
-  }
-
-  // ---------- heavy / finisher ----------
-  startHeavy(s, finisher) {
-    if (input.move.mag > 0.3 && !this.lockTarget) this.aim = Math.atan2(input.move.y, input.move.x);
-    this.autoAim(80); this.setDirFromVec(Math.cos(this.aim), Math.sin(this.aim));
-    this.setState('heavy'); this.hitSet.clear(); this.finisher = finisher; this.frame = 0; this.pose = 'heavy';
-  }
-  updateHeavy(dt, s) {
-    const sp = s.atkSpeed; const wind = (this.finisher ? 0.12 : 0.24) / sp, act = 0.1, rec = 0.3 / sp; const t = this.stateT;
-    this.pose = 'heavy'; this.frame = t < wind ? 0 : 1;
-    if (t < wind && Math.random() < 0.4) fx.burst(this.x, this.y - 12, 1, { col: this.finisher ? '#ffd060' : '#ff8fc0', life: 0.25, up: 5, grav: 0, min: 5, max: 15, glow: true });
-    if (t >= wind && t < wind + act) {
-      if (this.slashT <= 0) { sfx('swingHeavy'); this.slashT = 0.18; this.slashAng = this.aim; this.slashR = 26 + s.range; this.slashCol = this.finisher ? '#ffd060' : '#ff9cc2'; this.move(Math.cos(this.aim) * 6, Math.sin(this.aim) * 6); }
-      const m = this.finisher ? s.finisherMul : 1.8;
-      this.swingHit(26 + s.range, 1.4, m, { heavy: true, guardBreak: true, push: this.finisher ? 90 : 60, stun: this.finisher && rank('c_combo') ? 0.8 : 0, finisher: this.finisher });
-    }
-    if (input.pressed('dodge') && t > wind + act && this.dodgeCd <= 0) return this.startDodge(s);
-    if (t >= wind + act + rec) this.setState('idle');
-  }
-
-  // ---------- dodge / block ----------
-  startDodge(s) {
-    const mv = input.move; this.dodgeAng = mv.mag > 0.2 ? Math.atan2(mv.y, mv.x) : this.aim + Math.PI;
-    if (mv.mag > 0.2) this.setDirFromVec(mv.x, mv.y);
-    this.setState('dodge'); this.iframes = s.iframes; this.dodgeCd = s.dodgeCd; sfx('dodge'); fx.dust(this.x, this.y, 5); input.vibrate(6);
-  }
-  startBlock() { this.setState('block'); this.blockT = 0; }
-
-  // ---------- damage intake ----------
-  receiveHit(raw, src, opts = {}) {
-    if (this.state === 'dead' || this.ultInvuln > 0) return 'none';
-    const s = stats();
-    if (this.state === 'dodge' || this.iframes > 0) {
-      if (this.state === 'dodge' && s.perfectDodge && this.stateT < 0.14 && !this.perfectCd) { this.perfectCd = true; setTimeout(() => (this.perfectCd = false), 1500); game.timeScale = 0.35; setTimeout(() => (game.timeScale = 1), 650); this.nextCrit = true; fx.text(this.x, this.y - 30, 'ESQUIVA PERFEITA', '#8fd0ff'); sfx('parry'); }
-      return 'dodged';
-    }
-    const a = angle(this.x, this.y, src.x, src.y);
-    const front = Math.abs(angDiff(this.aim, a)) < 1.4;
-    if (this.state === 'block' && front && !opts.unblockable) {
-      if (this.blockT <= s.parryWin) {
-        // PERFECT PARRY -> counter
-        sfx('parry'); fx.spark(src.x, src.y - 10, '#8fd0ff', 14); fx.text(this.x, this.y - 32, 'CONTRA-ATAQUE!', '#8fd0ff'); game.hitstop = 0.12; camera.shake(2, 0.15); input.vibrate(30);
-        this.aim = a; this.setDirFromVec(Math.cos(a), Math.sin(a));
-        if (!src.isProjectile && src.kind === 'enemy') { src.stagger?.(src.isBoss ? 0.7 : 1.3); hitEnemy(src, s.counterMul, { counter: true, forceCrit: true, guardBreak: true }); this.slashT = 0.15; this.slashAng = a; this.slashR = 24; this.slashCol = '#8fd0ff'; }
-        this.ult = Math.min(100, this.ult + 8); this.energy = Math.min(s.maxEn, this.energy + 6);
-        events.emit('parry', {}); this.setState('attack'); this.combo = 2; this.stateT = 0.15; this.pose = 'attack'; this.hitSet.clear();
-        return 'parry';
-      }
-      const dmg = Math.max(1, Math.round(raw * 0.22 * (1 - defReduction(s.def)))); this.hp -= dmg; this.energy = Math.max(0, this.energy - 6);
-      fx.num(this.x, this.y - 24, dmg, '#9aa3b8'); fx.spark(this.x + Math.cos(a) * 6, this.y - 10 + Math.sin(a) * 6, '#cfd6e6', 5); sfx('block'); this.knockX = -Math.cos(a) * 60; this.knockY = -Math.sin(a) * 60;
-      if (this.energy <= 0) { this.setState('hurt'); fx.text(this.x, this.y - 30, 'GUARDA QUEBRADA', '#e0484f'); }
-      if (this.hp <= 0) this.die();
-      return 'block';
-    }
-    let dmg = raw * (1 - defReduction(s.def)) * (1 - s.dr); dmg = Math.max(1, Math.round(dmg * rand(0.92, 1.08)));
-    this.hp -= dmg; fx.num(this.x, this.y - 24, dmg, '#ff6b74'); fx.blood(this.x, this.y - 10, a + Math.PI); this.flashT = 0.12;
-    sfx('hurt'); camera.shake(2.5, 0.15); input.vibrate(35); this.ult = Math.min(100, this.ult + 3);
-    this.knockX = -Math.cos(a) * (opts.knock || 120); this.knockY = -Math.sin(a) * (opts.knock || 120);
-    this.iframes = 0.45; game.data.stats.damageTaken = (game.data.stats.damageTaken || 0) + dmg;
-    if (this.hp <= 0) { this.die(); return 'hit'; }
-    if (this.state !== 'skill') this.setState('hurt');
-    if (opts.slow) this.buffs.slow = { v: 1, t: opts.slow };
-    events.emit('player-hit', { dmg });
-    return 'hit';
-  }
-  die() {
-    if (this.protect) { this.hp = Math.max(1, this.hp); return; }
-    if (this.state === 'dead') return; this.hp = 0; this.setState('dead'); this.pose = 'dead'; this.dead = false; // entity stays
-    sfx('hurt'); game.timeScale = 0.4; setTimeout(() => (game.timeScale = 1), 900); camera.shake(4, 0.3);
-    setTimeout(() => events.emit('player-dead'), 1300);
-  }
-  revive() { const s = stats(); this.hp = s.maxHp; this.energy = s.maxEn; this.setState('idle'); this.pose = 'idle'; this.iframes = 1.5; this.knockX = this.knockY = 0; this.buffs = {}; }
-
-  // ---------- skills ----------
-  useSkill(id, btn, s) {
-    if (!id) { fx.text(this.x, this.y - 30, 'SEM HABILIDADE', '#9a96ad'); sfx('denied'); return; }
-    const S = SKILLS[id]; if ((this.cds[id] || 0) > 0) { sfx('denied'); return; }
-    if (this.energy < S.cost) { fx.text(this.x, this.y - 30, 'SEM ENERGIA', '#5aa7ff'); sfx('denied'); return; }
-    this.energy -= S.cost; this.cds[id] = S.cd; this.skill = id; this.setState('skill'); this.hitSet.clear(); sfx('skill'); events.emit('skill', { id });
-    const t = this.autoAim(id === 'a_passo' ? 160 : 90); this.skillTarget = t; this.skillHits = 0;
-    if (id === 'a_folego') { this.heal(stats().maxHp * (0.2 + rank(id) * 0.08)); fx.burst(this.x, this.y - 10, 16, { col: ['#5fd18a', '#c0ffd8'], life: 0.7, up: 30, grav: -20, glow: true }); sfx('heal'); }
-    if (id === 'a_intimidar') { for (const e of enemiesNear(this.x, this.y, 70)) if (!e.isBoss) { e.stun(1 + rank(id) * 0.6); e.showEmote('!', 1); } fx.tele('ring', this.x, this.y, { r: 70, time: 0.4, col: '#ffd060' }); camera.shake(2, 0.2); }
-    if (id === 'a_passo' && t) { const a = angle(t.x, t.y, this.x, this.y) + Math.PI; const nx = t.x + Math.cos(a) * (t.r + 10), ny = t.y + Math.sin(a) * (t.r + 10); fx.burst(this.x, this.y - 10, 10, { col: '#3a2a5a', life: 0.4, up: 10, grav: 0 }); if (game.region.walkable(nx, ny)) { this.x = nx; this.y = ny; } this.aim = angle(this.x, this.y, t.x, t.y); this.setDirFromVec(Math.cos(this.aim), Math.sin(this.aim)); }
-  }
-  updateSkill(dt, s) {
-    const id = this.skill, t = this.stateT, r = rank(id);
-    if (id === 'u_porela' || id === 'u_tempestade' || id === 'u_juramento') return this.updateUlt(dt, s);
-    switch (id) {
-      case 'a_investida': {
-        this.pose = 'attack'; const D = 0.22; if (t < D) { const sp = 380; this.move(Math.cos(this.aim) * sp * dt, Math.sin(this.aim) * sp * dt); this.iframes = Math.max(this.iframes, 0.05); fx.burst(this.x, this.y - 8, 1, { col: '#ff9cc2', life: 0.25, up: 0, grav: 0, min: 0, max: 5, glow: true }); this.swingHit(18, Math.PI, 1.4 + r * 0.4, { push: 70 }); }
-        if (t > D + 0.15) this.setState('idle'); break;
-      }
-      case 'a_rajada': {
-        this.pose = 'attack'; const n = Math.floor(t / 0.09);
-        if (n > this.skillHits && n <= 6) { this.skillHits = n; this.hitSet.clear(); this.autoAim(); this.swingHit(22 + s.range, 1.2, 0.5 + r * 0.15, { push: 12 }); this.slashT = 0.07; this.slashAng = this.aim + (n % 2 ? 0.3 : -0.3); this.slashR = 20; this.slashCol = '#fff'; sfx('swing'); this.move(Math.cos(this.aim) * 2, Math.sin(this.aim) * 2); }
-        if (t > 0.7) this.setState('idle'); break;
-      }
-      case 'a_giro': {
-        this.pose = 'attack'; this.dir = [0, 1, 3, 2][Math.floor(t * 20) % 4];
-        if (t > 0.08 && t < 0.3) { const save = this.aim; for (let k = 0; k < 4; k++) { this.aim = k * Math.PI / 2; this.swingHit(34 + s.range, Math.PI / 4 + 0.1, 1.2 + r * 0.3, { push: 90 }); } this.aim = save; if (this.slashT <= 0) { this.slashT = 0.25; this.slashAng = -99; this.slashR = 34 + s.range; this.slashCol = '#b07cff'; } }
-        if (t > 0.45) this.setState('idle'); break;
-      }
-      case 'a_passo': { this.pose = 'attack'; if (t > 0.05 && t < 0.15) { this.swingHit(26 + s.range, 1.4, 1.8 + r * 0.4, { push: 60, forceCrit: false }); if (this.slashT <= 0) { this.slashT = 0.15; this.slashAng = this.aim; this.slashR = 26; this.slashCol = '#8d6bff'; } } if (t > 0.35) this.setState('idle'); break; }
-      default: this.pose = 'victory'; if (t > 0.4) this.setState('idle');
-    }
-  }
-  useUlt(s) {
-    const id = this.ultimateId(); if (!id) { fx.text(this.x, this.y - 30, 'SEM ULTIMATE', '#9a96ad'); sfx('denied'); return; }
-    if (this.ult < 100) { sfx('denied'); return; }
-    this.ult = 0; this.skill = id; this.setState('skill'); this.hitSet.clear(); this.skillHits = 0; this.ultInvuln = 99;
-    sfx('ult'); fx.flash('#ffd0e0', 0.6); camera.shake(3, 0.3); game.hitstop = 0.2; events.emit('ult', { id });
-    fx.text(this.x, this.y - 36, SKILLS[id].name.toUpperCase(), '#ffd060');
-  }
-  updateUlt(dt, s) {
-    const id = this.skill, t = this.stateT;
-    if (id === 'u_porela') {
-      this.pose = 'attack'; const n = Math.floor(t / 0.11);
-      if (n > this.skillHits && n <= 8) {
-        this.skillHits = n; this.hitSet.clear(); const tg = selectTarget(this, 90);
-        if (tg) { const a = angle(tg.x, tg.y, this.x, this.y) + rand(-1.2, 1.2); const nx = tg.x + Math.cos(a) * (tg.r + 9), ny = tg.y + Math.sin(a) * (tg.r + 9); if (game.region.walkable(nx, ny)) { fx.burst(this.x, this.y - 10, 4, { col: '#ff8fc0', life: 0.3, up: 0, grav: 0, glow: true }); this.x = nx; this.y = ny; } this.aim = angle(this.x, this.y, tg.x, tg.y); this.setDirFromVec(Math.cos(this.aim), Math.sin(this.aim)); }
-        this.swingHit(28, 1.6, 1.1, { push: 20, noCrit: false }); this.slashT = 0.09; this.slashAng = this.aim; this.slashR = 24; this.slashCol = '#ff8fc0'; sfx('hit');
-      }
-      if (t > 1.05 && !this.ultFin) { this.ultFin = true; this.hitSet.clear(); const save = this.aim; for (let k = 0; k < 8; k++) { this.aim = k * Math.PI / 4; this.swingHit(52, Math.PI / 8 + 0.05, 4.5, { heavy: true, guardBreak: true, push: 140, stun: 1.2 }); } this.aim = save; fx.tele('ring', this.x, this.y, { r: 60, time: 0.35, col: '#ff8fc0' }); fx.burst(this.x, this.y - 8, 30, { col: ['#ff8fc0', '#ffd060', '#fff'], min: 50, max: 140, life: 0.5, glow: true }); camera.shake(5, 0.35); fx.flash('#fff', 0.5); sfx('boom'); }
-      if (t > 1.4) this.endUlt();
-    } else if (id === 'u_tempestade') {
-      this.pose = 'victory';
-      if (t > 0.35 && !this.ultFin) { this.ultFin = true; this.hitSet.clear(); const save = this.aim; for (let k = 0; k < 8; k++) { this.aim = k * Math.PI / 4; this.swingHit(95, Math.PI / 8 + 0.05, 5.5, { heavy: true, guardBreak: true, push: 200, stun: 2.5 }); } this.aim = save; fx.tele('ring', this.x, this.y, { r: 100, time: 0.5, col: '#8fd0ff' }); fx.burst(this.x, this.y - 8, 40, { col: ['#8fd0ff', '#ffffff'], min: 60, max: 180, life: 0.6, glow: true }); camera.shake(6, 0.4); fx.flash('#cfe8ff', 0.7); sfx('boom'); }
-      if (t > 0.8) this.endUlt();
-    } else if (id === 'u_juramento') {
-      this.pose = 'victory'; if (t > 0.5) { this.oath = 10; fx.hearts(this.x, this.y - 20, 10); this.endUlt(); }
-    }
-  }
-  endUlt() { this.ultFin = false; this.ultInvuln = 0; this.iframes = 0.4; this.setState('idle'); }
-
-  // ---------- lock-on ----------
-  toggleLock() {
-    if (!game.settings.lockOn) { fx.text(this.x, this.y - 30, 'LOCK-ON DESATIVADO', '#9a96ad'); return; }
-    if (this.lockTarget) { const next = selectTarget({ ...this, lockTarget: null, facingAngle: () => this.aim, x: this.x, y: this.y }, 200, this.lockTarget); this.setLock(next && next !== this.lockTarget ? next : null); }
-    else this.setLock(selectTarget({ ...this, lockTarget: null, facingAngle: () => this.aim, x: this.x, y: this.y }, 200));
-  }
-  setLock(t) { this.lockTarget = t; camera.lockTarget = t; setBtnState('lock', { on: !!t }); if (t) sfx('click'); }
-
-  // ---------- interact ----------
-  updateInteract() {
-    let best = null, bd = Infinity;
-    for (const e of game.region.entities) { if (!e.interact || e.remove) continue; if (e.interact.cond && !e.interact.cond()) continue; const d = dist(this.x, this.y, e.x, e.y); const r = e.interact.range || 22; if (d < r && d < bd) { bd = d; best = e; } }
-    const inCombat = game.state.base !== S.EXPLORATION && !(best && best.interact.combatOk) && (game.state.base === S.BOSS || enemiesNear(this.x, this.y, 130).some((e) => e.aggroed));
-    this.focus = inCombat ? null : best; setInteract(this.focus ? this.focus.interact.label : null);
-  }
-
-  updateHud(s) {
-    const P = game.data.player;
-    for (const [btn, id] of [['skill1', P.slots[0]], ['skill2', P.slots[1]]]) {
-      if (!id) { setBtnState(btn, { icon: '·', disabled: true }); setCooldown(btn, 0); continue; }
-      const S = SKILLS[id]; const cd = this.cds[id] || 0; setBtnState(btn, { icon: S.icon, disabled: this.energy < S.cost || cd > 0, label: S.name.toUpperCase().slice(0, 10) }); setCooldown(btn, cd / S.cd, cd > 0 ? Math.ceil(cd) : '');
-    }
-    const uid = P.ultimate; setBtnState('ult', { icon: uid ? SKILLS[uid].icon : '❤', ready: this.ult >= 100 && !!uid, disabled: !uid || this.ult < 100 }); setCooldown('ult', uid ? 1 - this.ult / 100 : 1, uid && this.ult < 100 ? Math.floor(this.ult) + '%' : '');
-    setCooldown('dodge', this.dodgeCd / s.dodgeCd);
-  }
-
+  // ---------------- draw ----------------
   draw(ctx, cx, cy) {
-    if (this.iframes > 0 && this.state !== 'dodge' && this.state !== 'skill' && Math.floor(game.time * 20) % 2) this.alpha = 0.55; else this.alpha = 1;
-    if (this.oath > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(255,120,170,.25)'; ctx.beginPath(); ctx.ellipse(this.x - cx, this.y - cy - 2, 10, 4, 0, 0, 7); ctx.fill(); ctx.restore(); }
-    super.draw(ctx, cx, cy);
-    if (this.slashT > 0) {
-      const a = this.slashT / 0.18; ctx.save(); ctx.globalAlpha = Math.min(1, a * 1.8); ctx.strokeStyle = this.slashCol || '#fff'; ctx.lineWidth = 2;
-      const x = Math.round(this.x - cx), y = Math.round(this.y - cy - 9);
-      ctx.beginPath(); if (this.slashAng === -99) ctx.ellipse(x, y + 6, this.slashR, this.slashR * 0.6, 0, 0, 7); else ctx.ellipse(x, y, this.slashR, this.slashR * 0.75, 0, this.slashAng - 1.1, this.slashAng + 1.1); ctx.stroke();
-      ctx.globalAlpha *= 0.5; ctx.lineWidth = 4; ctx.stroke(); ctx.restore();
+    this.drawShadow(ctx, cx, cy);
+    for (const g of this.ghosts) {
+      const f = this.facing; this.facing = g.f;
+      this.drawSprite(ctx, cx, cy, this.state === 'skill' ? 'impact' : 'run', 3, { ox: g.x - this.x, oy: g.y - this.y, alpha: g.a * 0.6, tint: g.red ? '#ff4a6a' : '#7ab8ff', tintA: 1 });
+      this.facing = f;
     }
-    if (this.lockTarget && !this.lockTarget.dead) { const t = this.lockTarget; const x = Math.round(t.x - cx), y = Math.round(t.y - cy); const k = 7 + Math.sin(game.time * 8); ctx.strokeStyle = '#ff4a55'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(x, y, t.r + k, (t.r + k) * 0.5, 0, 0, 7); ctx.stroke(); ctx.fillStyle = '#ff4a55'; ctx.fillRect(x - 1, y - 38, 3, 3); }
+    let a = 'front', n = 0, o = {};
+    if (this.dead) {
+      const k = Math.min(1, this.deathT / 0.5); a = 'block'; n = 2; o.rot = -this.facing * (Math.PI / 2) * k; o.oy = -4 * k;
+    } else if (this.pose) {
+      if (this.pose === 'kneel') { a = 'stance2'; o.sy = 0.84; }
+      else if (this.pose === 'down') { a = 'block'; n = 2; o.rot = -this.facing * Math.PI / 2; o.oy = -4; }
+      else if (this.pose === 'hurt') { a = 'block'; n = 0; }
+      else a = this.pose;
+    } else switch (this.state) {
+      case 'move': a = 'run'; n = this.frameAt(Math.abs(this.vx) > 80 ? 12 : 8); break;
+      case 'attack': { const c = COMBO[this.combo]; a = this.t < c.start ? 'guard' : c.anim; break; }
+      case 'dodge': a = 'run'; n = 3; o.oy = -2; break;
+      case 'skill': a = this.t < 0.12 ? 'guard' : 'impact'; break;
+      case 'hurt': if (this.knocked) { a = 'block'; n = 2; o.rot = -this.facing * (Math.PI / 2) * Math.min(1, (0.55 - this.t) * 4); o.oy = -3; } else { a = 'block'; n = 0; } break;
+      case 'getup': a = 'stance2'; o.sy = 0.88; break;
+      case 'interact': a = 'stance2'; o.sy = 0.9; break;
+      default:
+        if (this.cine && this.cineTarget) { a = 'run'; n = this.frameAt(8); }
+        else if (this.inCombat()) { a = 'stance'; o.oy = Math.sin(game.time * 5) > 0 ? 0 : 0.5; }
+        else a = 'front';
+    }
+    if (this.inv > 0 && !this.dead && this.state !== 'dodge' && this.state !== 'skill' && !this.cine && Math.floor(game.time * 20) % 2 === 0) o.alpha = 0.55;
+    this.drawSprite(ctx, cx, cy, a, n, o);
+  }
+  drawOverlay(ctx, cx, cy) {
+    const it = this.interact; if (!it || this.busy || !game.state.playerControl) return;
+    const o = it.o; const h = o.markerY ?? (o.h ? o.h + 8 : 16);
+    drawMarker(ctx, o.x - cx, o.y - h - cy, '#ffffff', true);
   }
 }
+function camera_shake() { camera.shake(2, 0.12); }

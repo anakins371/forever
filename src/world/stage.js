@@ -9,6 +9,7 @@ import { PROP, drawProp } from '../art/props.js';
 import { fx } from './fx.js';
 import { lighting } from './lighting.js';
 import { clamp, rand } from '../core/util.js';
+import { drawMarker } from '../entities/entity.js';
 
 let scenery = null;
 export { W, WH, GROUND_TOP, GROUND_BOT, secAt, SEC };
@@ -16,7 +17,7 @@ export { W, WH, GROUND_TOP, GROUND_BOT, secAt, SEC };
 export class Stage {
   constructor() {
     scenery ||= buildScenery();
-    this.S = scenery; this.w = W; this.entities = []; this.props = []; this.lights = []; this.triggers = [];
+    this.S = scenery; this.w = W; this.entities = []; this.props = []; this.lights = []; this.triggers = []; this.spots = [];
     this.arena = null; this.blockX = Infinity; this.minX = 8; this.petals = []; this.stringLights = false; this.neonOn = true; this.neonT = 0;
     this.warmth = 0; // 0..1 warm grading during the proposal
   }
@@ -32,6 +33,10 @@ export class Stage {
   add(e) { this.entities.push(e); return e; }
   find(id) { return this.entities.find((e) => e.id === id && !e.remove); }
   trigger(t) { this.triggers.push({ once: true, ...t }); }
+  // interaction spot: { id, x, y, label: 'INVESTIGAR'|'ABRIR'|'PEGAR'|..., fn, cond, range, markerY }
+  addSpot(s) { this.spots = this.spots.filter((o) => o.id !== s.id); this.spots.push(s); return s; }
+  removeSpot(id) { this.spots = this.spots.filter((o) => o.id !== id); }
+  spot(id) { return this.spots.find((o) => o.id === id); }
 
   // ---------------------------------------------------------------- movement / collision
   bounds() {
@@ -116,6 +121,8 @@ export class Stage {
     // falling petals (in front of the band, behind the foreground bushes)
     for (const p of this.petals) { ctx.fillStyle = p.c; const x = Math.round(p.x - cx), y = Math.round(p.y - cy); ctx.fillRect(x, y, Math.sin(p.p) > 0 ? 2 : 1, 1); }
     L.fore.draw(ctx, cx, cy);
+    // dim markers on spots worth checking (the active one is drawn by the player)
+    if (game.state.playerControl) for (const s of this.spots) { if (!s.marker || s.done || (s.cond && !s.cond()) || game.player?.interact?.o === s) continue; if (s.x < cx - 10 || s.x > cx + vw + 10) continue; drawMarker(ctx, s.x - cx, s.y - (s.markerY ?? 16) - cy, s.col || '#ffd27a', false); }
     for (const e of this.entities) if (e.drawOverlay && e.x > cx - 60 && e.x < cx + vw + 60) e.drawOverlay(ctx, cx, cy);
   }
   drawBackDetails(ctx, cx, cy) {

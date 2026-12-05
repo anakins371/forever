@@ -1,198 +1,143 @@
-// BOSS SYSTEM — pattern-based bosses with learnable telegraphs, phases, weaknesses, arena changes.
-import { Enemy } from './enemy.js';
+// VIGIA — chapter 1 mini-boss. Poise (super armor), 2-hit combo, telegraphed heavy punch,
+// shoulder charge; at 50% HP a short second phase: faster, adds a ground-slam shockwave.
 import { game } from '../core/game.js';
 import { events } from '../core/events.js';
-import { BOSSES } from '../data/bosses.js';
-import { BOSS_LOOKS } from '../data/characters.js';
-import { ENEMIES } from '../data/enemies.js';
-import { hitPlayer, diff, releaseToken } from '../systems/combat.js';
-import { Projectile } from './projectile.js';
-import { fx } from '../world/fx.js';
-import { lighting } from '../world/lighting.js';
-import { camera } from '../core/camera.js';
 import { sfx, playMusic } from '../core/audio.js';
-import { angle, angDiff, dist, rand, pick, clamp } from '../core/util.js';
+import { fx } from '../world/fx.js';
+import { camera } from '../core/camera.js';
+import { Thug } from './enemy.js';
+import { strike, diff } from '../systems/combat.js';
+import { rand, clamp, pick } from '../core/util.js';
 
-// register boss pseudo-types so Enemy can read stats
-for (const id in BOSSES) { const B = BOSSES[id]; ENEMIES['boss_' + id] = { name: B.name, look: B.look, ai: 'boss', hp: B.hp, atk: B.atk, def: B.def, speed: B.speed, xp: B.xp, money: [B.money, B.money], r: B.r, range: 24, windup: 0.5, cd: [1, 1], poise: 999, superArmor: true, aggro: 999 }; }
-
-export class Boss extends Enemy {
-  constructor(id, x, y) {
-    const B = BOSSES[id]; super('boss_' + id, B.level, x, y, { hpMul: 1 });
-    this.B = B; this.id = id; this.isBoss = true; this.immovable = true; this.look = BOSS_LOOKS[B.look];
-    this.maxHp = Math.round(B.hp * (1 + 0.04 * (B.level - 1)) * diff().hp); this.hp = this.maxHp; this.atk = B.atk * (1 + 0.05 * (B.level - 1)); this.def = B.def + B.level;
-    this.phase = 0; this.mv = null; this.cd = 1.5; this.queue = []; this.aggroed = true; this.adds = []; this.invuln = false; this.shots = 0; this.light = null; this.started = false;
-    this.arena = { x, y, r: 150 };
+export class Vigia extends Thug {
+  constructor(x, y) {
+    super('vigia', x, y, { hp: 520, dmg: 11, speed: 46, xp: 120, drop: 0, id: 'vigia', name: 'VIGIA' });
+    this.boss = true; this.heavy = true; this.h = 60; this.r = 10; this.poise = 45; this.phase = 1; this.cd = 1.2;
+    this.title = 'O VIGIA'; this.sub = 'Braço direito do Véu Negro';
   }
-  get ph() { return this.B.phases[this.phase]; }
-  start() { this.started = true; this.applyPhase(true); }
-  applyPhase(first = false) {
-    const ph = this.ph; this.speed = this.B.speed * (ph.speedMul || 1) * (0.9 + diff().aggr * 0.1);
-    if (ph.look) this.look = BOSS_LOOKS[ph.look];
-    if (ph.music) playMusic(ph.music, first ? 1 : 0.8);
-    if (ph.light) lighting.set(ph.light.dark, ph.light.tint);
-    lighting.blackout = !!ph.blackout; this.vulnBase = ph.vuln || 1; this.vulnMul = this.vulnBase;
-    this.light = ph.aura ? { x: this.x, y: this.y - 10, r: 50, col: ph.aura, a: 0.7, keep: true, flicker: 0.15 } : null;
-    events.emit('boss-phase', { boss: this, phase: this.phase, name: ph.name, first });
-  }
+  get spd() { return this.speed * (this.phase === 2 ? 1.25 : 1); }
   update(dt) {
-    if (this.dead) { this.baseUpdate(dt); this.pose = 'hurt'; return; }
-    if (!this.started) { this.baseUpdate(dt); this.pose = 'idle'; this.animate(dt, false); return; }
-    if (this.light) { this.light.x = this.x; this.light.y = this.y - 10; }
-    super.update(dt);
-    // keep player inside arena (soft wall)
-    const P = game.player; if (P && !this.dead) { const d = dist(P.x, P.y, this.arena.x, this.arena.y); if (d > this.arena.r) { const a = angle(this.arena.x, this.arena.y, P.x, P.y); P.x = this.arena.x + Math.cos(a) * this.arena.r; P.y = this.arena.y + Math.sin(a) * this.arena.r; } }
-    if (this.ph.aura && Math.random() < 0.35 && !this.dead) fx.burst(this.x + rand(-6, 6), this.y - rand(0, 20), 1, { col: [this.ph.aura, '#ff8a90'], life: 0.5, up: 25, grav: -30, min: 2, max: 8, glow: true });
-  }
-  think(dt, d, pa) {
-    if (this.invuln) { this.pose = 'victory'; return; }
-    if (this.mv) return this.runMove(dt, d, pa);
-    this.cd -= dt;
-    // idle: approach / circle
-    if (d > 50) this.walkTo(pa, this.speed * 0.7, dt); else { this.walkTo(pa + Math.PI / 2, this.speed * 0.35, dt); }
-    this.faceP(pa);
-    if (this.cd <= 0) {
-      if (!this.queue.length) { this.queue = [...this.ph.moves]; if (diff().bossExtra && this.B.extra) this.queue.push(...this.B.extra); this.queue.sort(() => Math.random() - 0.5); }
-      let m = this.queue.shift();
-      if (m === 'combo' && d > 90) m = pick(['charge', 'dash', 'teleport'].filter((x) => this.ph.moves.includes(x))) || 'combo';
-      this.startMove(m, pa);
-    }
-  }
-  tele(t) { return t * diff().tele; }
-  startMove(type, pa) { this.mv = { type, t: 0, step: 0, a: pa, n: 0 }; this.flashT = 0.08; }
-  endMove() { this.mv = null; this.cd = (this.ph.cd || 1) * rand(0.8, 1.2) / diff().aggr; this.pose = 'idle'; }
-  vulnerable(t, txt) { this.mv = { type: 'stunned', t: 0, dur: t }; this.vulnMul = this.vulnBase * 1.5; fx.text(this.x, this.y - 40, txt, '#ffd060'); this.stunT = 0; }
-  runMove(dt, d, pa) {
-    const m = this.mv; m.t += dt; const P = game.player;
-    switch (m.type) {
-      case 'stunned': this.pose = 'hurt'; if (Math.random() < 0.15) fx.burst(this.x, this.y - 30, 1, { col: '#ffd060', life: 0.4, up: 6, grav: 0 }); if (m.t >= m.dur) { this.vulnMul = this.vulnBase; this.endMove(); } return;
-      case 'combo': {
-        const W = this.tele(0.38);
-        if (m.step === 0) { this.walkTo(pa, this.speed * 1.2, dt); this.faceP(pa); if (d < 30 || m.t > 1.4) { m.step = 1; m.t = 0; this.showEmote('!', W); } return; }
-        this.pose = m.t < W ? 'block' : 'attack'; if (m.t < W) this.faceP(pa);
-        if (m.t >= W && !m.hit) { m.hit = true; sfx('swing'); this.move(Math.cos(this.facing) * 10, Math.sin(this.facing) * 10); const a = angle(this.x, this.y, P.x, P.y); if (dist(this.x, this.y, P.x, P.y) < 34 && Math.abs(angDiff(this.facing, a)) < 1.3) hitPlayer(this, 1, { knock: 140 }); }
-        if (m.t >= W + 0.22) { m.n++; m.hit = false; m.t = 0; if (m.n >= 3) this.endMove(); else this.showEmote('!', W); }
-        return;
-      }
+    this.physics(dt);
+    if (this.dead) { this.deadT += dt; return; }
+    if (this.puppet) { this.updatePuppet(dt); return; }
+    const P = this.pl; if (!P || !this.aggro || !game.state.playerControl) { if (this.state !== 'down') this.setAnim('stance'); return; }
+    this.cd -= dt; this.t -= dt; this.poiseT = (this.poiseT || 0) - dt; if (this.poiseT <= 0) this.poise = Math.min(45, this.poise + dt * 20);
+    if (this.phase === 1 && this.hp <= this.maxHp / 2) { this.enterPhase2(); return; }
+    switch (this.state) {
+      case 'idle': case 'move': this.think(dt, P); break;
+      case 'combo1': case 'combo2':
+        if (this.t <= 0) {
+          if (!this.struck) { this.struck = true; this.t = 0.12; sfx('swing'); game.stage.moveEntity(this, this.facing * 8, 0); if (!P.dead) strike(this, [P], { reach: 30, dmg: this.dmg, kb: 80, depth: 13 }); }
+          else if (this.state === 'combo1') { this.state = 'combo2'; this.t = 0.22; this.struck = false; this.faceTo(P.x); }
+          else this.recover(0.6);
+        }
+        break;
+      case 'heavyWind':
+        if (this.t <= 0) { this.state = 'heavy'; this.t = 0.2; this.once = new Set(); sfx('swingHeavy'); }
+        break;
+      case 'heavy':
+        game.stage.moveEntity(this, this.facing * 340 * dt, 0);
+        if (!P.dead) strike(this, [P], { reach: 30, dmg: 26, kb: 200, knock: true, heavy: true, depth: 13, once: this.once });
+        if (this.t <= 0) { camera.shake(4, 0.25); fx.dust(this.x + this.facing * 20, this.y, 8); sfx('boom'); this.recover(0.9); }
+        break;
+      case 'chargeWind': if (this.t <= 0) { this.state = 'charge'; this.t = 0.9; this.once = new Set(); sfx('roar'); } break;
       case 'charge': {
-        const W = this.tele(0.75);
-        if (m.step === 0) { m.a = angle(this.x, this.y, P.x, P.y); m.line = fx.tele('line', this.x, this.y - 4, { ang: m.a, len: 220, w: 14, time: W }); m.step = 1; sfx('alert'); }
-        if (m.step === 1) { this.pose = 'block'; this.faceP(m.a); if (m.t >= W) { m.step = 2; m.t = 0; sfx('swingHeavy'); } return; }
-        if (m.step === 2) {
-          this.pose = 'attack'; const sp = 330; const ox = this.x, oy = this.y; this.move(Math.cos(m.a) * sp * dt, Math.sin(m.a) * sp * dt);
-          if (Math.random() < 0.6) fx.dust(this.x, this.y, 1);
-          if (!m.hit && dist(this.x, this.y, P.x, P.y) < this.r + P.r + 6) { m.hit = true; hitPlayer(this, 1.4, { knock: 260 }); }
-          const blocked = Math.hypot(this.x - ox, this.y - oy) < sp * dt * 0.4;
-          if (blocked) { camera.shake(4, 0.3); sfx('boom'); fx.dust(this.x, this.y, 12); this.vulnerable(2.2, 'ATORDOADO!'); return; }
-          if (m.t > 0.75) this.endMove();
+        const [a, b] = game.stage.bounds(); game.stage.moveEntity(this, this.facing * 230 * dt, 0);
+        if (Math.floor(this.t * 30) % 2 === 0) fx.dust(this.x - this.facing * 8, this.y, 1);
+        if (!P.dead) strike(this, [P], { reach: 18, back: 8, dmg: 18, kb: 220, knock: true, heavy: true, depth: 14, once: this.once });
+        if (this.t <= 0 || this.x <= a + 2 || this.x >= b - 2) { camera.shake(3, 0.2); this.recover(1.0); }
+        break;
+      }
+      case 'slamWind': if (this.t <= 0) { this.state = 'slam'; this.t = 0.1; } break;
+      case 'slam':
+        if (this.t <= 0) {
+          sfx('boom'); camera.shake(5, 0.35); fx.tele('ring', this.x, this.y, { r: 62, time: 0.4, col: '#ff6a3a' }); fx.dust(this.x, this.y, 12);
+          if (!P.dead && Math.hypot(P.x - this.x, (P.y - this.y) * 1.6) < 62 && P.z < 8) strike(this, [P], { reach: 70, back: 70, depth: 40, dmg: 20, kb: 160, knock: true, heavy: true });
+          this.recover(1.0);
         }
-        return;
-      }
-      case 'dash': {
-        const W = this.tele(0.38);
-        if (m.step === 0) { m.a = angle(this.x, this.y, P.x, P.y); fx.tele('line', this.x, this.y - 4, { ang: m.a, len: 160, w: 8, time: W, col: '#e0e6f0' }); m.step = 1; m.t = 0; }
-        if (m.step === 1) { this.pose = 'block'; this.faceP(m.a); if (m.t >= W) { m.step = 2; m.t = 0; sfx('dodge'); } return; }
-        if (m.step === 2) { this.pose = 'attack'; this.move(Math.cos(m.a) * 420 * dt, Math.sin(m.a) * 420 * dt); fx.burst(this.x, this.y - 10, 1, { col: this.ph.aura || '#c0c8d8', life: 0.25, up: 0, grav: 0, min: 0, max: 4 }); if (!m.hit && dist(this.x, this.y, P.x, P.y) < this.r + P.r + 6) { m.hit = true; hitPlayer(this, 1.1, { knock: 160 }); } if (m.t > 0.36) { m.n++; m.hit = false; m.step = 0; if (m.n >= (this.phase ? 3 : 2)) { this.endMove(); if (this.id === 'navalha') this.vulnerable(1.4, 'OFEGANTE!'); } } }
-        return;
-      }
-      case 'slam': {
-        const W = this.tele(0.95);
-        if (m.step === 0) { m.p = { x: P.x, y: P.y }; fx.tele('circle', m.p.x, m.p.y, { r: 36, time: W }); m.step = 1; this.pose = 'victory'; }
-        if (m.step === 1 && m.t > W * 0.6) { this.alpha = Math.max(0.2, this.alpha - dt * 5); this.z = Math.min(40, this.z + dt * 200); }
-        if (m.step === 1 && m.t >= W) { this.x = m.p.x; this.y = m.p.y; this.z = 0; this.alpha = 1; camera.shake(4, 0.3); sfx('boom'); fx.dust(this.x, this.y, 16); fx.tele('ring', this.x, this.y, { r: 44, time: 0.35, col: '#ffd0a0' }); if (dist(this.x, this.y, P.x, P.y) < 38) hitPlayer(this, 1.5, { knock: 220 }); m.step = 2; m.t = 0; }
-        if (m.step === 2) { this.pose = 'heavy'; this.frame = 1; if (m.t > 0.6) this.endMove(); }
-        return;
-      }
-      case 'quake': {
-        const W = this.tele(0.6);
-        if (m.step === 0) { this.pose = 'heavy'; this.frame = 0; fx.tele('circle', this.x, this.y, { r: 20, time: W, col: '#ffb347' }); m.step = 1; }
-        if (m.step === 1 && m.t >= W) { m.step = 2; m.t = 0; camera.shake(3, 0.5); sfx('boom'); m.cx = this.x; m.cy = this.y; fx.tele('ring', m.cx, m.cy, { r: 130, time: 0.8, col: '#ffb347' }); }
-        if (m.step === 2) { this.frame = 1; const R = (m.t / 0.8) * 130; const pd = dist(m.cx, m.cy, P.x, P.y); if (!m.hit && Math.abs(pd - R * 1) < 8 && P.state !== 'dodge') { m.hit = true; hitPlayer(this, 1.2, { knock: 200, unblockable: true }); } if (m.t > 0.85) this.endMove(); }
-        return;
-      }
-      case 'fan': case 'ring': {
-        const W = this.tele(m.type === 'fan' ? 0.5 : 0.7);
-        if (m.step === 0) { this.showEmote('!', W); m.step = 1; this.pose = 'block'; }
-        if (m.step === 1 && m.t >= W) {
-          const pj = this.B.projectile; const n = m.type === 'fan' ? (this.phase ? 7 : 5) : (this.phase ? 16 : 12); const base = angle(this.x, this.y, P.x, P.y);
-          for (let i = 0; i < n; i++) { const a = m.type === 'fan' ? base + (i - (n - 1) / 2) * 0.22 : (i / n) * Math.PI * 2 + m.n * 0.13; game.region.add(new Projectile(this, this.x, this.y - 2, a, m.type === 'fan' ? 170 : 120, 0.7, { style: pj.style, col: pj.col, life: 2.6 })); }
-          sfx('shot'); m.n++; m.t = 0; this.pose = 'attack';
-          if (m.n >= (m.type === 'ring' && this.phase ? 2 : 1)) { m.step = 2; }
-        }
-        if (m.step === 2 && m.t > 0.4) this.endMove();
-        return;
-      }
-      case 'snipe': {
-        const W = this.tele(1.0);
-        if (m.step === 0) { m.line = fx.tele('line', this.x, this.y - 8, { ang: pa, len: 260, w: 2, time: W + 0.25, col: '#ff2a3a' }); m.step = 1; sfx('alert'); }
-        if (m.step === 1) { this.pose = 'block'; if (m.t < W) { m.line.ang = angle(this.x, this.y - 8, P.x, P.y - 8); m.line.x = this.x; m.line.y = this.y - 8; this.faceP(pa); } if (m.t >= W + 0.25) { const a = m.line.ang; game.region.add(new Projectile(this, this.x, this.y - 2, a, 420, 1.6, { style: 'bullet', col: '#ff4a55', life: 1.5, r: 3 })); sfx('shot'); camera.shake(2, 0.1); m.step = 2; m.t = 0; this.shots++; } }
-        if (m.step === 2 && m.t > 0.35) { this.endMove(); if (this.id === 'corvo' && this.shots >= 3) { this.shots = 0; this.vulnerable(2.6, 'RECARREGANDO!'); } }
-        return;
-      }
-      case 'teleport': {
-        const W = this.tele(0.4);
-        if (m.step === 0) { fx.burst(this.x, this.y - 10, 14, { col: [this.ph.aura || '#2a2a3a', '#000'], life: 0.5, up: 10, grav: 0 }); this.alpha = 0; this.solid = false; m.step = 1; sfx('dodge'); }
-        if (m.step === 1 && m.t > 0.45) { const back = P.facingAngle() + Math.PI + rand(-0.6, 0.6); let nx = P.x + Math.cos(back) * 22, ny = P.y + Math.sin(back) * 22; const w = game.region.nearestWalkable(nx, ny); this.x = w.x; this.y = w.y; this.alpha = 1; this.solid = true; fx.burst(this.x, this.y - 10, 10, { col: [this.ph.aura || '#2a2a3a', '#000'], life: 0.4, up: 10, grav: 0 }); this.faceP(angle(this.x, this.y, P.x, P.y)); this.showEmote('!', W); m.step = 2; m.t = 0; }
-        if (m.step === 2) { this.pose = 'block'; if (m.t >= W) { this.pose = 'attack'; sfx('swing'); const a = angle(this.x, this.y, P.x, P.y); if (dist(this.x, this.y, P.x, P.y) < 36 && Math.abs(angDiff(this.facing, a)) < 1.4) hitPlayer(this, 1.2, { knock: 160 }); m.step = 3; m.t = 0; } }
-        if (m.step === 3 && m.t > 0.25) { this.endMove(); if (this.id === 'cinza') this.vulnerable(1.0, 'EXPOSTO!'); }
-        return;
-      }
-      case 'summon': {
-        if (m.step === 0) { this.pose = 'victory'; sfx('roar'); m.step = 1; this.adds = this.adds.filter((a) => !a.dead); }
-        if (m.step === 1 && m.t > 0.6) {
-          if (this.adds.length < 3) for (const t of this.ph.summon || ['capanga']) { const a = rand(0, Math.PI * 2); const w = game.region.nearestWalkable(this.x + Math.cos(a) * 40, this.y + Math.sin(a) * 40); const e = new Enemy(t, Math.max(1, this.level - 2), w.x, w.y, { enc: 'boss-add' }); e.aggroed = true; e.state = 'chase'; e.summoned = true; game.region.add(e); this.adds.push(e); fx.burst(w.x, w.y - 8, 10, { col: '#3a3640', life: 0.5 }); }
-          this.endMove();
-        }
-        return;
-      }
-      case 'clones': {
-        if (m.step === 0) { this.pose = 'victory'; m.step = 1; sfx('roar'); }
-        if (m.step === 1 && m.t > 0.5) { for (let i = 0; i < 2; i++) { const a = rand(0, Math.PI * 2); const w = game.region.nearestWalkable(this.x + Math.cos(a) * 30, this.y + Math.sin(a) * 30); const c = new Enemy('sombra', this.level - 4, w.x, w.y, { enc: 'boss-add', hpMul: 0.25 }); c.look = this.look; c.aggroed = true; c.state = 'chase'; c.cd = rand(0.3, 1.2); c.summoned = true; c.clone = true; c.xp = 0; game.region.add(c); fx.burst(w.x, w.y - 10, 10, { col: '#2a0a10', life: 0.5 }); } this.endMove(); }
-        return;
-      }
-      case 'rain': {
-        if (m.step === 0) { this.pose = 'victory'; m.step = 1; m.n = 0; m.next = 0; }
-        if (m.step === 1) {
-          m.next -= dt;
-          if (m.next <= 0 && m.n < (this.phase ? 7 : 5)) { m.n++; m.next = 0.22; const p = { x: P.x + rand(-30, 30), y: P.y + rand(-20, 20) }; const W = this.tele(0.85); fx.tele('circle', p.x, p.y, { r: 22, time: W, col: this.ph.aura || '#ffb347' }); setTimeout(() => { if (this.dead || !game.region) return; camera.shake(1.5, 0.1); sfx('boom'); fx.burst(p.x, p.y - 4, 10, { col: [this.ph.aura || '#ffb347', '#fff'], life: 0.4, glow: true }); if (dist(p.x, p.y, P.x, P.y) < 22) hitPlayer(this, 0.9, { knock: 120, unblockable: true }); }, W * 1000); }
-          if (m.n >= (this.phase ? 7 : 5) && m.next <= -0.6) this.endMove();
-        }
-        return;
-      }
+        break;
+      case 'shoveWind': if (this.t <= 0) { this.state = 'shove'; this.t = 0.12; sfx('swing'); if (!P.dead) strike(this, [P], { reach: 34, back: 4, dmg: 8, kb: 190, depth: 14 }); } break;
+      case 'shove': if (this.t <= 0) this.recover(0.45); break;
+      case 'stagger': if (this.t <= 0) { this.state = 'idle'; this.cd = 0.5; } break;
+      case 'roar': if (this.t <= 0) { this.state = 'idle'; this.cd = 0.4; this.inv = 0; } break;
+      case 'recover': if (this.t <= 0) { this.state = 'idle'; } break;
+      default: this.state = 'idle';
     }
-    this.endMove();
   }
-  takeDamage(dmg, o = {}) {
-    if (this.dead || this.invuln) return;
-    if (this.B.backstab && o.from) { const a = angle(this.x, this.y, o.from.x, o.from.y); if (Math.abs(angDiff(this.facing, a)) > 2.0) { dmg *= this.B.backstab; fx.text(this.x, this.y - 44, 'PELAS COSTAS!', '#ffd060'); } }
-    this.hp -= dmg; this.hpShowT = 3; this.flashT = 0.08;
-    if (o.counter && this.mv && this.mv.type === 'combo') { this.vulnerable(0.9, 'DESEQUILIBRADO!'); }
-    if (this.hp <= 0) { this.hp = 0; return this.defeat(); }
-    const next = this.B.phases[this.phase + 1];
-    if (next && this.hp / this.maxHp <= next.at) this.phaseUp();
+  recover(t) { this.state = 'recover'; this.t = t; this.cd = rand(0.5, 1.1) / (this.phase === 2 ? 1.3 : 1) / diff().aggro; }
+  think(dt, P) {
+    if (P.dead) { this.setAnim('stance'); return; }
+    this.faceTo(P.x);
+    const dx = P.x - this.x, ady = Math.abs(P.y - this.y), adx = Math.abs(dx);
+    if (this.cd <= 0) {
+      const r = Math.random();
+      if (adx < 34 && ady < 10) { // close: combo or slam
+        if (this.phase === 2 && r < 0.35) return this.begin('slamWind', 0.7, () => fx.tele('circle', this.x, this.y, { r: 62, time: 0.7, col: '#ff3344' }));
+        if (r < 0.65) return this.begin('combo1', 0.32);
+        return this.begin('heavyWind', 0.8, () => fx.tele('line', this.x, this.y, { ang: this.facing > 0 ? 0 : Math.PI, len: 80, w: 12, time: 0.8 }));
+      }
+      if (adx > 90 && ady < 14 && r < 0.5) return this.begin('chargeWind', 0.65, () => fx.tele('line', this.x, this.y, { ang: this.facing > 0 ? 0 : Math.PI, len: 200, w: 14, time: 0.65, col: '#ff6a3a' }));
+      if (adx < 80 && ady < 10 && r < 0.4) return this.begin('heavyWind', 0.8, () => fx.tele('line', this.x, this.y, { ang: this.facing > 0 ? 0 : Math.PI, len: 80, w: 12, time: 0.8 }));
+    }
+    const tx = P.x - Math.sign(dx || 1) * 26, ty = clamp(P.y, 175, 228);
+    const mx = tx - this.x, my = ty - this.y, d = Math.hypot(mx, my * 1.4);
+    if (d > 3) { game.stage.moveEntity(this, (mx / d) * this.spd * dt, (my / d) * this.spd * 0.6 * dt); this.state = 'move'; this.setAnim('run'); }
+    else { this.state = 'idle'; this.setAnim('stance'); }
   }
-  phaseUp() {
-    this.phase++; this.invuln = true; this.mv = null; this.queue = []; releaseToken(this);
-    sfx('roar'); fx.flash('#ff3344', 0.6); camera.shake(5, 0.6);
-    fx.burst(this.x, this.y - 10, 30, { col: ['#ff3344', '#000', '#fff'], min: 40, max: 120, life: 0.7, glow: true });
-    for (const e of game.region.entities) if (e.kind === 'enemy' && e.summoned && !e.dead) e.knock(rand(-100, 100), rand(-100, 100));
-    const P = game.player; const a = angle(this.x, this.y, P.x, P.y); P.knockX = Math.cos(a) * 220; P.knockY = Math.sin(a) * 220;
-    setTimeout(() => { this.invuln = false; this.applyPhase(); this.cd = 0.8; }, 1600);
+  begin(state, t, tele) { this.state = state; this.t = t; this.struck = false; this.once = new Set(); sfx('alert'); tele?.(); }
+  takeHit(dmg, o) {
+    if (this.dead) return false;
+    this.hp -= dmg; this.flash = 1; this.poise -= dmg; this.poiseT = 1.2;
+    if (this.hp <= 0) { this.hp = 0; this.die(o); return true; }
+    const armored = ['heavy', 'charge', 'slam', 'slamWind', 'roar', 'shoveWind', 'shove'].includes(this.state);
+    if (this.poise <= 0 && !armored) { this.poise = 45; this.state = 'stagger'; this.t = 0.75; this.kx = o.dir * 90; fx.text(this.x, this.y - 74, 'ATORDOADO', '#ffd27a'); sfx('break'); return true; }
+    this.kx = o.dir * Math.min(o.kb, 30) * 0.3;
+    // too many hits in a row: shove Gui away (punishes button mashing)
+    const now = game.time; this.hits = (this.hits || []).filter((t) => now - t < 1.3); this.hits.push(now);
+    if (this.hits.length >= 4 && ['idle', 'move', 'recover'].includes(this.state)) { this.hits = []; this.state = 'shoveWind'; this.t = 0.2 / (this.phase === 2 ? 1.3 : 1); this.faceTo(o.from.x); sfx('alert'); }
+    return 'armor';
   }
-  stun() { } stagger(t) { if (this.mv && this.mv.type !== 'stunned') { this.vulnerable(Math.min(t, 0.8), 'BLOQUEADO!'); } }
-  knock(x, y) { this.knockX += x * 0.08; this.knockY += y * 0.08; }
-  breakGuard() { }
-  defeat() {
-    this.dead = true; this.solid = false; this.mv = null; this.light = null; lighting.blackout = false; releaseToken(this);
-    for (const e of game.region.entities) if (e.kind === 'enemy' && e.summoned && !e.dead) e.die({});
-    sfx('roar'); fx.flash('#fff', 0.9); camera.shake(6, 0.8); game.timeScale = 0.25; setTimeout(() => (game.timeScale = 1), 1400);
-    fx.burst(this.x, this.y - 10, 40, { col: ['#fff', '#ffd060', '#ff8fc0'], min: 30, max: 140, life: 1, glow: true });
-    if (game.player?.lockTarget === this) game.player.setLock(null);
-    events.emit('boss-defeated', { boss: this, id: this.id });
+  enterPhase2() {
+    this.phase = 2; this.state = 'roar'; this.t = 1.3; this.inv = 1.3; this.cd = 0.6;
+    sfx('roar'); camera.shake(5, 0.8); fx.flash('#ff2030', 0.35); playMusic('boss2', 0.4);
+    fx.text(this.x, this.y - 78, 'FÚRIA!', '#ff5a5a'); events.emit('boss-phase', { e: this, phase: 2 });
+    this.light = { x: this.x, y: this.y - 30, r: 50, col: '#ff3030', a: 0.5 };
   }
-  update2() { }
+  die(o) {
+    this.dead = true; this.state = 'dead'; this.vz = 120; this.kx = o.dir * 80; this.solid = false; this.light = null;
+    sfx('enemyDie'); game.data.stats.kills++; game.timeScale = 0.3; setTimeout(() => (game.timeScale = 1), 900);
+    events.emit('boss-defeated', { e: this });
+  }
   draw(ctx, cx, cy) {
-    if (this.dead) { this.pose = 'hurt'; this.alpha = 1; } // stays on the floor kneeling for the cutscene
-    super.draw(ctx, cx, cy);
+    if (this.light) { this.light.x = this.x; this.light.y = this.y - 30; }
+    this.drawShadow(ctx, cx, cy, 15);
+    let a = 'stance', n = 0; const o = {};
+    if (this.dead) { const k = Math.min(1, this.deadT * 2.5); a = 'block'; n = 2; o.rot = -this.facing * (Math.PI / 2) * k; o.oy = -5 * k; }
+    else switch (this.state) {
+      case 'move': a = 'run'; n = this.frameAt(8); break;
+      case 'combo1': a = this.struck ? 'jab' : 'guard'; break;
+      case 'combo2': a = this.struck ? 'cross' : 'guard'; break;
+      case 'heavyWind': case 'chargeWind': case 'slamWind': a = 'guard'; o.tint = '#ff3040'; o.tintA = 0.3 + 0.3 * Math.sin(game.time * 28); o.ox = Math.sin(game.time * 60) * 0.6; break;
+      case 'heavy': a = 'impact'; break;
+      case 'charge': a = 'run'; n = 3; break;
+      case 'slam': a = 'impact'; o.sy = 0.92; break;
+      case 'stagger': a = 'block'; n = 0; o.ox = Math.sin(game.time * 50); break;
+      case 'roar': a = 'stance2'; o.tint = '#ff2020'; o.tintA = 0.35; o.ox = Math.sin(game.time * 70) * 0.8; break;
+      case 'shoveWind': a = 'guard'; o.tint = '#ffcf3a'; o.tintA = 0.35; break;
+      case 'shove': a = 'cross'; break;
+      case 'recover': a = 'stance2'; break;
+      default: a = this.puppet && this.anim === 'run' ? 'run' : (this.pose || 'stance'); if (a === 'run') n = this.frameAt(8);
+    }
+    if (this.phase === 2 && !this.dead && !o.tintA) { o.tint = '#ff2020'; o.tintA = 0.12; }
+    this.drawSprite(ctx, cx, cy, a, n, o);
+  }
+  drawOverlay(ctx, cx, cy) {
+    if (this.dead || this.puppet) return;
+    if (['heavyWind', 'chargeWind', 'slamWind'].includes(this.state)) {
+      const x = Math.round(this.x - cx), y = Math.round(this.y - this.z - cy - this.h - 10);
+      ctx.fillStyle = '#000'; ctx.fillRect(x - 3, y - 8, 7, 12); ctx.fillStyle = '#ffcf3a'; ctx.fillRect(x - 2, y - 7, 5, 6); ctx.fillRect(x - 2, y, 5, 2);
+    }
   }
 }
+export const VIGIA_TAUNTS = ['Você não devia ter vindo.', 'Ela já está longe daqui.', 'Volta pra casa, garoto.'];
+export const randomTaunt = () => pick(VIGIA_TAUNTS);

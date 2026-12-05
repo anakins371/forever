@@ -1,58 +1,57 @@
-// Base entity: position, collision against the tilemap/props, facing, shadow, sprite drawing.
+// Base body for the side view: x along the street, y = depth on the walkable band (feet),
+// z = height above the ground (knock-ups). Handles knockback, gravity, animation clock, shadow.
 import { game } from '../core/game.js';
-import { getSprite, SW, SH } from '../art/sprites.js';
 import { q } from '../core/settings.js';
-import { isHeroLook, heroFrame, HERO_BOX, scale2x, blit } from '../art/hd.js';
+import { drawChar, frameCount } from '../art/sprites.js';
 
-export class Entity {
+export class Body {
   constructor(x, y) {
-    this.x = x; this.y = y; this.vx = 0; this.vy = 0; this.r = 5; this.z = 0;
-    this.dir = 0; this.pose = 'idle'; this.frame = 0; this.animT = 0;
-    this.dead = false; this.remove = false; this.kind = 'entity'; this.solid = true; this.alpha = 1;
-    this.flashT = 0; this.look = null; this.visible = true; this.shadow = true; this.emote = null; this.emoteT = 0;
-  }
-  setDirFromVec(dx, dy) { if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return; if (Math.abs(dx) > Math.abs(dy) * 1.05) this.dir = dx < 0 ? 1 : 2; else this.dir = dy < 0 ? 3 : 0; }
-  faceTo(x, y) { this.setDirFromVec(x - this.x, y - this.y); }
-  move(dx, dy) { const r = game.region; if (!r) { this.x += dx; this.y += dy; return; } r.moveCircle(this, dx, dy); }
-  animate(dt, moving, speed = 1) {
-    this.animT += dt * speed;
-    if (moving) { this.frame = Math.floor(this.animT * 8) % 4; } else this.frame = 0;
+    this.x = x; this.y = y; this.z = 0; this.vz = 0; this.kx = 0;
+    this.vx = 0; this.vy = 0; this.facing = 1; this.r = 7; this.solid = true;
+    this.hp = 1; this.maxHp = 1; this.dead = false; this.remove = false;
+    this.flash = 0; this.tintA = 0; this.alpha = 1; this.rot = 0;
+    this.anim = 'front'; this.animT = 0; this.sprite = 'gui'; this.sx = 1; this.sy = 1;
+    this.inv = 0; // invulnerability timer
   }
   sortY() { return this.y; }
-  showEmote(e, t = 1.6) { this.emote = e; this.emoteT = t; }
-  drawShadow(ctx, cx, cy) {
-    if (!this.shadow || !q().shadows) return;
-    ctx.fillStyle = 'rgba(0,0,0,.38)'; ctx.beginPath(); ctx.ellipse(Math.round(this.x - cx), Math.round(this.y - cy), this.r + 2, 3, 0, 0, 7); ctx.fill();
+  setAnim(a) { if (this.anim !== a) { this.anim = a; this.animT = 0; } }
+  frameAt(fps, loop = true) { const n = frameCount(this.sprite, this.anim) || 1; const f = Math.floor(this.animT * fps); return loop ? f % n : Math.min(n - 1, f); }
+  physics(dt) {
+    const S = game.stage;
+    if (this.kx) { S.moveEntity(this, this.kx * dt, 0); this.kx *= Math.exp(-7 * dt); if (Math.abs(this.kx) < 3) this.kx = 0; }
+    if (this.z > 0 || this.vz > 0) { this.vz -= 560 * dt; this.z += this.vz * dt; if (this.z <= 0) { this.z = 0; const v = this.vz; this.vz = 0; this.onLand?.(v); } }
+    if (this.flash > 0) this.flash = Math.max(0, this.flash - dt * 6);
+    if (this.tintA > 0) this.tintA = Math.max(0, this.tintA - dt * 2.5);
+    if (this.inv > 0) this.inv -= dt;
+    this.animT += dt;
   }
-  draw(ctx, cx, cy) {
-    if (!this.visible || !this.look) return;
-    this.drawShadow(ctx, cx, cy);
-    const pose = this.pose === 'walk' && this.frame === 0 ? 'walk' : this.pose;
-    const fr = this.pose === 'walk' || this.pose === 'run' || this.pose === 'heavy' ? this.frame : 0;
-    let spr, px, py, w, h;
-    if (isHeroLook(this.look)) {
-      spr = heroFrame(this.look, this.dir, pose, fr); w = HERO_BOX.w / 2; h = HERO_BOX.h / 2;
-      px = Math.round(this.x - cx - HERO_BOX.fx / 2); py = Math.round(this.y - cy - HERO_BOX.fy / 2 + 2 - this.z);
-      if (pose === 'idle' && game.rs >= 2 && q().anim !== false && Math.sin(game.time * 2.6 + this.x) > 0.55) py -= 0.5; // breathing
-    } else {
-      spr = getSprite(this.look, this.dir, pose, fr); if (game.rs >= 2) spr = scale2x(spr); w = SW; h = SH;
-      px = Math.round(this.x - cx - SW / 2); py = Math.round(this.y - cy - SH + 3 - this.z);
-    }
-    ctx.globalAlpha = this.alpha;
-    blit(ctx, spr, px, py, w, h);
-    if (this.flashT > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, this.flashT * 6) * this.alpha; blit(ctx, spr, px, py, w, h); blit(ctx, spr, px, py, w, h); ctx.globalCompositeOperation = 'source-over'; }
-    ctx.globalAlpha = 1;
-    if (this.emote && this.emoteT > 0) drawEmote(ctx, this.emote, Math.round(this.x - cx), py + (isHeroLook(this.look) ? 2 : 0) - 6 - Math.round(Math.sin(game.time * 6) * 1.5));
+  faceTo(x) { if (Math.abs(x - this.x) > 0.5) this.facing = x > this.x ? 1 : -1; }
+  drawShadow(ctx, cx, cy, w = 11) {
+    if (!q().shadows) return;
+    const s = Math.max(0.45, 1 - this.z / 70);
+    ctx.fillStyle = 'rgba(0,0,0,.42)'; ctx.beginPath(); ctx.ellipse(Math.round(this.x - cx), Math.round(this.y - cy), w * s, 2.6 * s, 0, 0, 7); ctx.fill();
   }
-  baseUpdate(dt) { if (this.flashT > 0) this.flashT -= dt; if (this.emoteT > 0) { this.emoteT -= dt; if (this.emoteT <= 0) this.emote = null; } }
+  drawSprite(ctx, cx, cy, anim, n, opt = {}) {
+    drawChar(ctx, this.sprite, anim, n, this.x - cx + (opt.ox || 0), this.y - this.z - cy + (opt.oy || 0), {
+      facing: this.facing, alpha: this.alpha * (opt.alpha ?? 1), flash: this.flash, tint: opt.tint || '#ff2a3a', tintA: opt.tintA ?? this.tintA,
+      rot: opt.rot ?? this.rot, sx: (opt.sx || 1) * this.sx, sy: (opt.sy || 1) * this.sy,
+    });
+  }
 }
 
-export function drawEmote(ctx, e, x, y) {
-  ctx.fillStyle = '#0e0d15'; ctx.fillRect(x - 6, y - 9, 12, 10); ctx.fillRect(x - 1, y + 1, 2, 2);
-  ctx.fillStyle = '#f3eef6'; ctx.fillRect(x - 5, y - 8, 10, 8);
-  ctx.fillStyle = e === '!' ? '#e0484f' : e === '❤' ? '#ec6f9f' : '#2a2638';
-  if (e === '!') { ctx.fillRect(x - 1, y - 7, 2, 4); ctx.fillRect(x - 1, y - 2, 2, 1); }
-  else if (e === '?') { ctx.fillRect(x - 2, y - 7, 4, 1); ctx.fillRect(x + 1, y - 6, 1, 2); ctx.fillRect(x - 1, y - 4, 2, 1); ctx.fillRect(x - 1, y - 2, 2, 1); }
-  else if (e === '❤') { ctx.fillRect(x - 3, y - 6, 2, 2); ctx.fillRect(x + 1, y - 6, 2, 2); ctx.fillRect(x - 3, y - 5, 6, 2); ctx.fillRect(x - 2, y - 3, 4, 1); ctx.fillRect(x - 1, y - 2, 2, 1); }
-  else { ctx.fillRect(x - 4, y - 4, 2, 2); ctx.fillRect(x - 1, y - 4, 2, 2); ctx.fillRect(x + 2, y - 4, 2, 2); }
+// Little floating speech bubble (barks) drawn on the canvas above a character.
+export function drawBubble(ctx, x, y, text, a = 1) {
+  ctx.save(); ctx.globalAlpha = a; ctx.font = '600 7px "Pixelify Sans", system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const w = Math.ceil(ctx.measureText(text).width) + 10, h = 13, bx = Math.round(x - w / 2), by = Math.round(y - h);
+  ctx.fillStyle = 'rgba(10,9,18,.88)'; ctx.fillRect(bx, by, w, h); ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(bx, by, w, 1); ctx.fillRect(bx, by + h - 1, w, 1); ctx.fillRect(bx, by, 1, h); ctx.fillRect(bx + w - 1, by, 1, h);
+  ctx.fillStyle = 'rgba(10,9,18,.88)'; ctx.fillRect(Math.round(x) - 2, by + h, 4, 2); ctx.fillRect(Math.round(x) - 1, by + h + 2, 2, 1);
+  ctx.fillStyle = '#ece8f6'; ctx.fillText(text, Math.round(x), by + h / 2 + 0.5);
+  ctx.restore();
+}
+// Bouncing marker above interactive things.
+export function drawMarker(ctx, x, y, col = '#ffffff', active = false) {
+  const b = Math.round(Math.sin(game.time * 4) * 1.5); x = Math.round(x); y = Math.round(y) + b;
+  ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(x - 3, y - 2, 7, 5); ctx.fillStyle = col;
+  if (active) { ctx.fillRect(x - 2, y - 3, 5, 1); ctx.fillRect(x - 3, y - 2, 7, 3); ctx.fillRect(x - 2, y + 1, 5, 1); ctx.fillRect(x - 1, y + 2, 3, 1); ctx.fillRect(x, y + 3, 1, 1); }
+  else { ctx.fillRect(x, y - 2, 1, 1); ctx.fillRect(x - 1, y - 1, 3, 1); ctx.fillRect(x - 2, y, 5, 1); ctx.fillRect(x - 1, y + 1, 3, 1); ctx.fillRect(x, y + 2, 1, 1); }
 }

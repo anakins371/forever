@@ -1,81 +1,74 @@
-// COMBAT SYSTEM — damage math, crits, guard/parry outcomes, hitstop, smart targeting, attack tokens.
+// COMBAT — lane hit tests for the side view, damage + feedback (hitstop, shake, sparks, numbers,
+// vibration), difficulty scaling, attack tokens (limits how many enemies swing at once), auto target.
 import { game } from '../core/game.js';
 import { events } from '../core/events.js';
-import { stats, defReduction } from './progression.js';
-import { fx } from '../world/fx.js';
 import { camera } from '../core/camera.js';
 import { sfx } from '../core/audio.js';
-import { angle, angDiff, dist, rand } from '../core/util.js';
+import { fx } from '../world/fx.js';
 import { input } from '../core/input.js';
+import { chance } from '../core/util.js';
 
 export const DIFF = {
-  NORMAL: { name: 'NORMAL', dmg: 1, aggr: 1, tele: 1, tokens: 2, hp: 1, dodge: 0.04, regen: 1, bossExtra: false, desc: 'Experiência equilibrada.' },
-  DIFICIL: { name: 'DIFÍCIL', dmg: 1.35, aggr: 1.3, tele: 0.85, tokens: 3, hp: 1.12, dodge: 0.14, regen: 0.8, bossExtra: false, desc: 'IA mais agressiva, grupos coordenados e menos recursos.' },
-  PESADELO: { name: 'PESADELO', dmg: 1.75, aggr: 1.6, tele: 0.72, tokens: 4, hp: 1.25, dodge: 0.24, regen: 0.6, bossExtra: true, desc: 'Combate extremamente exigente. Chefes ganham novos padrões.' },
+  FACIL: { label: 'FÁCIL', dmg: 0.6, hp: 0.8, tokens: 1, aggro: 0.8 },
+  NORMAL: { label: 'NORMAL', dmg: 1, hp: 1, tokens: 2, aggro: 1 },
+  DIFICIL: { label: 'DIFÍCIL', dmg: 1.4, hp: 1.3, tokens: 3, aggro: 1.25 },
 };
-export const diff = () => DIFF[game.data?.difficulty || 'NORMAL'] || DIFF.NORMAL;
+export const diff = () => DIFF[game.settings?.difficulty] || DIFF.NORMAL;
+export const enemies = () => (game.stage ? game.stage.entities.filter((e) => e.isEnemy && !e.dead && !e.remove) : []);
+export const activeEnemies = () => enemies().filter((e) => e.aggro);
 
-// ---------- player -> enemy ----------
-export function hitEnemy(e, mult, opts = {}) {
-  if (!e || e.dead || e.invuln) return null;
-  const s = stats(); const P = game.player;
-  let dmg = s.atk * s.dmgMul * mult * (1 + (P.buffs.dmg?.v || 0)) * (P.oath > 0 ? 1.5 : 1);
-  let crit = !opts.noCrit && (opts.forceCrit || P.nextCrit || Math.random() < s.crit);
-  if (crit) { dmg *= s.critDmg; P.nextCrit = false; }
-  dmg *= 1 - defReduction(e.def);
-  // defensive enemies: frontal guard unless heavy/guard-break or attacked from behind
-  let blocked = false;
-  if (e.guarding && !opts.guardBreak) { const facing = e.facingAngle(); const from = angle(e.x, e.y, P.x, P.y); if (Math.abs(angDiff(facing, from)) < 1.2) { dmg *= 0.12; blocked = true; } }
-  if (e.guarding && opts.guardBreak) { e.breakGuard(); fx.text(e.x, e.y - 30, 'GUARDA QUEBRADA', '#ffd060'); }
-  dmg *= e.vulnMul || 1;
-  dmg = Math.max(1, Math.round(dmg * rand(0.93, 1.07)));
-  e.takeDamage(dmg, { ...opts, crit, blocked, from: P });
-  // feedback
-  const hx = e.x, hy = e.y - 12;
-  if (blocked) { fx.num(hx, hy - 6, 'BLOQ', '#9aa3b8'); fx.spark(hx, hy, '#cfd6e6', 6); sfx('block'); }
-  else {
-    fx.num(hx, hy - 6, dmg, crit ? '#ffd060' : '#ffffff', crit); fx.spark(hx, hy, crit ? '#ffd060' : '#ffe8d0', crit ? 10 : 6);
-    sfx(crit ? 'crit' : opts.heavy ? 'hitHeavy' : 'hit');
-    game.hitstop = Math.max(game.hitstop, opts.heavy || crit ? 0.07 : 0.035);
-    if (opts.heavy || crit) camera.shake(opts.heavy ? 2.5 : 1.5, 0.12);
-    input.vibrate(opts.heavy ? 22 : 10);
+// Hit everything in front of `att` within reach. o: { reach, depth, back, dmg, kb, knock, once:Set, heavy }
+export function strike(att, targets, o) {
+  const hits = [];
+  for (const t of targets) {
+    if (!t || t.dead || t.inv > 0 || t === att || (o.once && o.once.has(t))) continue;
+    const dx = (t.x - att.x) * att.facing, dy = Math.abs(t.y - att.y);
+    if (dx < -(o.back ?? 6) || dx > o.reach + (t.r || 6) || dy > (o.depth ?? 11) || t.z > 30) continue;
+    o.once?.add(t); hits.push(t);
+    hitTarget(t, att, o);
   }
-  P.ult = Math.min(100, P.ult + (blocked ? 1 : 2.2 + (opts.heavy ? 2 : 0)) * (P.ultimateId() ? 1 : 0));
-  if (s.lifesteal && !blocked) P.heal(dmg * s.lifesteal, true);
-  if (P.oath > 0) P.heal(dmg * 0.06, true);
-  game.data.stats.damage += dmg;
-  P.comboCount++; P.comboT = 2;
-  events.emit('hit', { e, dmg, crit });
-  return { dmg, crit, blocked };
+  return hits;
 }
 
-// ---------- enemy -> player ----------
-export function hitPlayer(src, mult, opts = {}) {
-  const P = game.player; if (!P || P.dead) return 'none';
-  const raw = src.atk * mult * diff().dmg;
-  return P.receiveHit(raw, src, opts);
+export function hitTarget(t, att, o) {
+  let dmg = o.dmg, crit = false;
+  if (att.isPlayer) { if (chance(0.1)) { dmg *= 1.5; crit = true; } }
+  else dmg *= diff().dmg;
+  dmg = Math.max(1, Math.round(dmg * (0.92 + Math.random() * 0.16)));
+  const dir = Math.sign(t.x - att.x) || att.facing;
+  const blocked = t.takeHit ? t.takeHit(dmg, { dir, kb: o.kb || 40, knock: !!o.knock, heavy: !!o.heavy, from: att }) : false;
+  const hx = (t.x + att.x) / 2 + dir * 4, hy = t.y - 26;
+  if (blocked === 'armor') { fx.spark(hx, hy + 18, '#ffd27a', 4); }
+  fx.spark(hx, hy + 18, att.isPlayer ? (crit ? '#ffe680' : '#ffffff') : '#ff6a6a', o.heavy || crit ? 9 : 5);
+  fx.num(t.x, t.y - (t.h || 52) - 4, dmg, att.isPlayer ? (crit ? '#ffe680' : '#ffffff') : '#ff5a64', crit || o.heavy);
+  const big = o.knock || o.heavy || crit;
+  game.hitstop = Math.max(game.hitstop, big ? 0.085 : 0.045);
+  camera.shake(big ? 3 : 1.4, big ? 0.2 : 0.1);
+  sfx(crit ? 'crit' : big ? 'hitHeavy' : 'hit');
+  if (att.isPlayer) { input.vibrate(big ? 22 : 10); att.onLandHit?.(t, dmg); }
+  else if (t.isPlayer) { input.vibrate(38); fx.flash('#a01020', 0.18); }
+  events.emit('hit', { t, att, dmg });
 }
 
-// ---------- targeting ----------
-export function enemiesNear(x, y, r) { const out = []; const ents = game.region?.entities || []; for (const e of ents) if (e.kind === 'enemy' && !e.dead && !e.hidden && dist(x, y, e.x, e.y) <= r) out.push(e); return out; }
-export function selectTarget(P, range = 110, exclude = null) {
-  if (P.lockTarget && !P.lockTarget.dead && dist(P.x, P.y, P.lockTarget.x, P.lockTarget.y) < 220) return P.lockTarget;
-  let best = null, bestScore = Infinity; const fa = P.facingAngle();
-  for (const e of enemiesNear(P.x, P.y, range)) {
-    if (e === exclude) continue;
-    const d = dist(P.x, P.y, e.x, e.y); const ad = Math.abs(angDiff(fa, angle(P.x, P.y, e.x, e.y)));
-    let score = d * (1 + ad / Math.PI) ;
-    if (e.state === 'windup' || e.state === 'attack') score -= 25; // threats first
-    if (e.ai === 'support') score -= 18;
-    if (e.isBoss) score -= 10;
-    if (e.hp / e.maxHp < 0.3) score -= 8;
-    if (score < bestScore) { bestScore = score; best = e; }
+// ---- attack tokens ----
+const tokens = new Set();
+export function requestToken(e) {
+  for (const t of [...tokens]) if (t.dead || t.remove || !t.aggro) tokens.delete(t);
+  if (tokens.has(e)) return true;
+  if (tokens.size < diff().tokens + (e.boss ? 1 : 0)) { tokens.add(e); return true; }
+  return false;
+}
+export const releaseToken = (e) => tokens.delete(e);
+export const clearTokens = () => tokens.clear();
+
+// nearest enemy the player could reasonably mean to hit
+export function autoTarget(p, range = 70) {
+  let best = null, bd = 1e9;
+  for (const e of enemies()) {
+    if (!e.aggro && !e.boss) continue;
+    const dx = Math.abs(e.x - p.x), dy = Math.abs(e.y - p.y); if (dx > range || dy > 26) continue;
+    const d = dx + dy * 2 + (Math.sign(e.x - p.x) !== p.facing ? 14 : 0);
+    if (d < bd) { bd = d; best = e; }
   }
   return best;
 }
-
-// ---------- attack tokens (limits simultaneous attackers => fair, readable fights) ----------
-const tokens = new Set();
-export function requestToken(e) { for (const t of tokens) if (t.dead || t.remove || t.state === 'idle') tokens.delete(t); if (tokens.has(e)) return true; if (tokens.size < diff().tokens + (e.isBoss ? 1 : 0)) { tokens.add(e); return true; } return false; }
-export function releaseToken(e) { tokens.delete(e); }
-export function clearTokens() { tokens.clear(); }

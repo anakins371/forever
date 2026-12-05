@@ -1,91 +1,81 @@
-// NPC SYSTEM (entity) + interactables: clues, collectibles, chests, generic story objects, exits, actors.
-import { Entity } from './entity.js';
+// NPCs (townsfolk, Fê, Seu Arnaldo) — idle, optional jogging route, proximity barks, talk handler,
+// cutscene movement. Pickups — items lying on the ground (auto-collected drops or PEGAR spots).
 import { game } from '../core/game.js';
-import { dist, angle, rand } from '../core/util.js';
-import { NPC_LOOKS, FE, GUI_SKINS, ENEMY_LOOKS, BOSS_LOOKS } from '../data/characters.js';
-import { fx } from '../world/fx.js';
-import { getSprite } from '../art/sprites.js';
-import { blit, isHeroLook, heroPreview } from '../art/hd.js';
+import { Body, drawBubble } from './entity.js';
+import { frames, frameCount } from '../art/sprites.js';
+import { give } from '../systems/inventory.js';
+import { ITEMS } from '../data/items.js';
+import { rand } from '../core/util.js';
 
-export function lookOf(id) { return NPC_LOOKS[id] || FE[id] || GUI_SKINS[id] || ENEMY_LOOKS[id] || BOSS_LOOKS[id] || (id && id.key ? id : null); }
-
-// Actor: any character that can be scripted (NPCs, Fê, cutscene extras)
-export class Actor extends Entity {
-  constructor(id, look, x, y, dir = 0) {
-    super(x, y); this.id = id; this.kind = 'npc'; this.look = typeof look === 'string' ? lookOf(look) : look; this.dir = dir; this.r = 5; this.immovable = true;
-    this.target = null; this.follow = null; this.idleBob = rand(0, 6);
+export class NPC extends Body {
+  constructor(id, sprite, x, y, o = {}) {
+    super(x, y);
+    this.id = id; this.sprite = sprite; this.name = o.name || ''; this.facing = o.facing || 1; this.h = o.h || 50; this.r = 6;
+    this.talk = o.talk || null; this.talkCond = o.talkCond || null; this.barks = o.barks || null; this.barkT = rand(0, 3); this.bubble = null;
+    this.idle = o.idle || (frames(sprite, 'side') ? 'side' : 'front'); this.walkAnim = frames(sprite, 'walk') ? 'walk' : frames(sprite, 'run') ? 'run' : null;
+    this.route = o.route || null; this.solid = o.solid ?? true; this.heavy = true; this.light = o.light || null; this.pose = null;
+    this.moveTarget = null; this.walkFps = this.walkAnim === 'walk' ? 9 : 10;
   }
-  moveTo(x, y, speed = 50) { return new Promise((res) => { this.target = { x, y, speed, done: res, t: 0 }; }); }
   update(dt) {
-    this.baseUpdate(dt);
-    if (this.target) {
-      const t = this.target; const d = dist(this.x, this.y, t.x, t.y);
-      t.t += dt; if (d < 1.5 || t.t > 8) { this.x = t.x; this.y = t.y; this.target = null; this.pose = this.restPose || 'idle'; t.done(); }
-      else { const a = angle(this.x, this.y, t.x, t.y); const s = Math.min(d, t.speed * dt); this.x += Math.cos(a) * s; this.y += Math.sin(a) * s; this.setDirFromVec(Math.cos(a), Math.sin(a)); this.pose = 'walk'; this.animate(dt, true, t.speed / 70); }
-      return;
+    this.physics(dt);
+    const T = this.moveTarget;
+    if (T) {
+      const dx = T.x - this.x, dy = T.y - this.y, d = Math.hypot(dx, dy);
+      if (d < 1.5) { this.x = T.x; this.y = T.y; this.moveTarget = null; this.moving = false; T.done(); }
+      else { const s = Math.min(d, T.speed * dt); this.x += (dx / d) * s; this.y += (dy / d) * s; if (Math.abs(dx) > 0.5) this.facing = Math.sign(dx); this.moving = true; }
+    } else if (this.route && game.state.playerControl) {
+      // jog back and forth between two x positions
+      const [a, b] = this.route; this.dir ||= 1; this.x += this.dir * 34 * dt; this.facing = this.dir; this.moving = true;
+      if (this.x > b) this.dir = -1; if (this.x < a) this.dir = 1;
+    } else this.moving = false;
+    if (this.light) { this.light.x = this.x + this.facing * 10; this.light.y = this.y - 30; }
+    // barks when Gui walks by
+    const P = game.player; this.barkT -= dt;
+    if (this.bubble) { this.bubble.t -= dt; if (this.bubble.t <= 0) this.bubble = null; }
+    if (this.barks && P && this.barkT <= 0 && game.state.playerControl && Math.abs(P.x - this.x) < 60 && Math.abs(P.y - this.y) < 40) {
+      this.bubble = { text: this.barks[Math.floor(Math.random() * this.barks.length)], t: 3.2 }; this.barkT = rand(10, 16);
+      if (!this.moving && !this.route && this.idle !== 'back') this.faceTo(P.x);
     }
-    if (this.follow) { // companion following (Fê in chapter 8)
-      const f = this.follow; const d = dist(this.x, this.y, f.x, f.y);
-      if (d > 26) { const a = angle(this.x, this.y, f.x, f.y); const sp = Math.min(d - 20, 90) * 1.4; this.move(Math.cos(a) * sp * dt, Math.sin(a) * sp * dt); this.setDirFromVec(Math.cos(a), Math.sin(a)); this.pose = 'walk'; this.animate(dt, true, 0.8); return; }
-      this.pose = 'idle';
-    }
-    if (this.watch && !this.target) { const P = game.player; if (P && dist(this.x, this.y, P.x, P.y) < 40) this.faceTo(P.x, P.y); }
-    if (this.pose === 'walk') this.pose = 'idle';
-    this.animate(dt, false);
   }
-}
-
-export class NPC extends Actor {
-  constructor(def, x, y) {
-    super(def.id, def.look, x, y, def.dir ?? 0); this.def = def; this.watch = true;
-    this.interact = { label: def.label || 'CONVERSAR', range: 24, fn: () => def.talk(this), cond: def.canTalk };
-  }
+  moveTo(x, y, speed = 50) { return new Promise((res) => (this.moveTarget = { x, y, speed, done: res })); }
   draw(ctx, cx, cy) {
-    super.draw(ctx, cx, cy);
-    const mark = this.def.marker?.(); if (mark) { const x = Math.round(this.x - cx), y = Math.round(this.y - cy - 34 + Math.sin(game.time * 4) * 1.5); ctx.fillStyle = '#000'; ctx.fillRect(x - 2, y - 1, 5, 8); ctx.fillStyle = mark === '!' ? '#f2c35b' : mark === '$' ? '#5fd18a' : '#8fd0ff'; if (mark === '!') { ctx.fillRect(x - 1, y, 3, 4); ctx.fillRect(x - 1, y + 5, 3, 1); } else if (mark === '$') { ctx.fillRect(x - 1, y, 3, 6); } else { ctx.fillRect(x - 1, y, 3, 2); ctx.fillRect(x, y + 2, 2, 2); ctx.fillRect(x, y + 5, 2, 1); } }
+    this.drawShadow(ctx, cx, cy, 10);
+    let a = this.pose || this.idle, n = 0;
+    if (this.moving && this.walkAnim) { a = this.walkAnim; n = Math.floor(game.time * this.walkFps) % frameCount(this.sprite, a); }
+    const bob = !this.moving && !this.walkAnim && this.sprite !== 'fe' ? 0 : 0;
+    this.drawSprite(ctx, cx, cy, a, n, { oy: bob });
   }
+  drawOverlay(ctx, cx, cy) {
+    if (this.bubble) drawBubble(ctx, this.x - cx, this.y - this.h - 6 - cy, this.bubble.text, Math.min(1, this.bubble.t * 3));
+  }
+  say(text, t = 2.8) { this.bubble = { text, t }; }
 }
 
-// Generic sparkle interactable
-export class Spot extends Entity {
-  constructor(x, y, opt) {
-    super(x, y); this.kind = 'object'; this.solid = false; this.shadow = false; this.r = 4; this.opt = opt; this.t = rand(0, 6);
-    this.interact = { label: opt.label, range: opt.range || 20, fn: () => opt.fn(this), cond: opt.cond, combatOk: opt.combatOk };
-    if (opt.light) this.light = { x, y: y - 4, r: opt.light.r || 22, col: opt.light.col, a: opt.light.a || 0.5 };
+export class Pickup extends Body {
+  constructor(item, x, y, o = {}) {
+    super(x, y); this.item = item; this.solid = false; this.auto = o.auto ?? true; this.h = 6; this.vz = 90; this.z = 4; this.t = 0;
+    this.light = { x, y: y - 4, r: 16, col: '#ffe6a0', a: 0.5 };
   }
-  update(dt) { this.t += dt; this.baseUpdate(dt); }
-  draw(ctx, cx, cy) {
-    const x = Math.round(this.x - cx), y = Math.round(this.y - cy); const o = this.opt;
-    if (o.sprite) { const k = o.sprite.hd || 1, w = o.sprite.width / k, h = o.sprite.height / k; blit(ctx, o.sprite, Math.round(x - w / 2), Math.round(y - h + 2), w, h); }
-    if (o.icon === 'none') return;
-    const P = game.player; const near = P && dist(P.x, P.y, this.x, this.y) < 60;
-    const pulse = 0.5 + 0.5 * Math.sin(this.t * 4);
-    const col = o.col || '#f2c35b';
-    if (o.icon === 'chest') { ctx.fillStyle = '#4a3020'; ctx.fillRect(x - 6, y - 8, 12, 8); ctx.fillStyle = '#6a4a2a'; ctx.fillRect(x - 6, y - 10, 12, 3); ctx.fillStyle = col; ctx.fillRect(x - 1, y - 7, 2, 2); }
-    if (o.icon === 'memory') { ctx.fillStyle = '#f6efe4'; ctx.fillRect(x - 4, y - 10 - Math.round(pulse * 2), 8, 7); ctx.fillStyle = '#e8909a'; ctx.fillRect(x - 3, y - 9 - Math.round(pulse * 2), 6, 4); }
-    if (o.icon === 'letter') { ctx.fillStyle = '#efe6d2'; ctx.fillRect(x - 4, y - 8, 8, 6); ctx.fillStyle = '#a8784a'; ctx.fillRect(x - 4, y - 8, 8, 1); ctx.fillRect(x - 1, y - 6, 2, 1); }
-    if (o.icon === 'symbol') { ctx.fillStyle = '#c0303a'; ctx.fillRect(x - 4, y - 14, 8, 1); ctx.fillRect(x - 4, y - 16, 1, 3); ctx.fillRect(x + 3, y - 16, 1, 3); ctx.fillRect(x - 3, y - 13, 6, 3); ctx.fillStyle = '#000'; ctx.fillRect(x - 2, y - 12, 1, 1); ctx.fillRect(x + 1, y - 12, 1, 1); }
-    if (o.icon === 'clue' || o.icon === 'obj' || o.icon === 'memory' || o.icon === 'letter' || o.icon === 'symbol' || o.icon === 'chest') {
-      ctx.globalAlpha = (near ? 0.9 : 0.55) * (0.5 + pulse * 0.5);
-      ctx.fillStyle = col; const s = Math.round(1 + pulse * 2); ctx.fillRect(x - 1, y - 6 - s - 6, 2, 2 + s * 2); ctx.fillRect(x - 1 - s, y - 12, 2 + s * 2, 2);
-      ctx.globalAlpha = 1;
-      if (o.icon === 'clue') { ctx.fillStyle = '#000'; ctx.fillRect(x - 3, y - 3, 6, 3); ctx.fillStyle = col; ctx.fillRect(x - 2, y - 2, 4, 1); }
-    }
-  }
-}
-
-// Exit zone (walk-in transition)
-export class Exit extends Entity {
-  constructor(x, y, def) { super(x, y); this.kind = 'exit'; this.solid = false; this.shadow = false; this.def = def; this.r = 10; this.cool = 1; }
   update(dt) {
-    this.cool -= dt; const P = game.player; if (!P || this.cool > 0 || !game.state.playerControl) return;
-    if (dist(P.x, P.y, this.x, this.y) < 12) { this.cool = 1.5; this.def.onEnter(this); }
+    this.physics(dt); this.t += dt; this.light.x = this.x; this.light.y = this.y - 4;
+    const P = game.player;
+    if (this.auto && P && !P.dead && this.t > 0.5 && Math.abs(P.x - this.x) < 12 && Math.abs(P.y - this.y) < 10) { give(this.item); this.remove = true; }
   }
   draw(ctx, cx, cy) {
-    const ok = !this.def.cond || this.def.cond(); const x = Math.round(this.x - cx), y = Math.round(this.y - cy);
-    ctx.globalAlpha = 0.35 + 0.25 * Math.sin(game.time * 3); ctx.fillStyle = ok ? '#8d6bff' : '#e0484f'; ctx.fillRect(x - 6, y - 1, 12, 2); ctx.fillRect(x - 1, y - 6, 2, 12); ctx.globalAlpha = 1;
+    const x = Math.round(this.x - cx), y = Math.round(this.y - this.z - cy) - 3 + Math.round(Math.sin(this.t * 4));
+    ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fillRect(x - 4, Math.round(this.y - cy), 8, 1);
+    drawItemIcon(ctx, this.item, x, y);
+    if (Math.floor(this.t * 3) % 3 === 0) { ctx.fillStyle = '#fff'; ctx.fillRect(x + 3, y - 4, 1, 1); }
   }
 }
-
-export function actorSpritePreview(look, dir = 0) { const L = lookOf(look); return isHeroLook(L) ? heroPreview(L, 1, dir) : getSprite(L, dir, 'idle', 0); }
-export { fx };
+// small in-world item glyphs
+export function drawItemIcon(ctx, id, x, y) {
+  const R = (a, b, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x + a, y + b, w, h); };
+  const icon = ITEMS[id]?.icon;
+  if (icon === 'bandage') { R(-4, -2, 8, 5, '#e8e2d6'); R(-4, -2, 8, 1, '#fffaf0'); R(-1, -2, 2, 5, '#d24a52'); R(-4, 0, 8, 1, '#d24a52'); }
+  else if (icon === 'key') { R(-4, -2, 3, 3, '#c89a4a'); R(-1, -1, 5, 1, '#c89a4a'); R(2, 0, 1, 2, '#c89a4a'); }
+  else if (icon === 'gloves') { R(-4, -3, 4, 5, '#6a4026'); R(1, -3, 4, 5, '#6a4026'); R(-4, -3, 4, 1, '#8a5a36'); R(1, -3, 4, 1, '#8a5a36'); }
+  else if (icon === 'ring') { R(-4, -2, 8, 5, '#8a1a2a'); R(-4, -2, 8, 1, '#c03a4a'); R(-1, -4, 2, 2, '#f6e08a'); R(-2, -5, 1, 1, '#f6e08a'); R(1, -5, 1, 1, '#f6e08a'); R(-1, -6, 2, 1, '#ffffff'); }
+  else if (icon === 'note') { R(-3, -3, 7, 6, '#e8dcc0'); R(-2, -2, 5, 1, '#6a5a4a'); R(-2, 0, 4, 1, '#6a5a4a'); R(2, 1, 1, 1, '#b02030'); }
+  else { R(-4, -3, 8, 6, '#f0ead8'); R(-3, -2, 6, 3, '#3a3456'); R(-1, -1, 2, 2, '#e8c9a0'); }
+}
