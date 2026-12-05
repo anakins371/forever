@@ -1,0 +1,28 @@
+<!DOCTYPE html><html><head><base href="/"></head><body style="margin:0;background:#000">
+<canvas id="c"></canvas>
+<script type="module">
+import { game } from '/src/core/game.js';
+import { loadSettings } from '/src/core/settings.js';
+import { camera } from '/src/core/camera.js';
+import { Stage } from '/src/world/stage.js';
+import { loadSprites, drawChar } from '/src/art/sprites.js';
+import { lighting, weather } from '/src/world/lighting.js';
+loadSettings(); game.settings.quality='ALTA';
+const c=document.getElementById('c'); const ctx=c.getContext('2d');
+game.vh=240; game.vw=Math.round(240*16/9); game.rs=2; c.width=game.vw*2; c.height=game.vh*2;
+await loadSprites();
+const S=new Stage(); game.stage=S;
+for (const x of [60,330,600,900,1150,1400,1650,1980,2200,2420]) S.addProp('lamp',x,170);
+S.addProp('bench',1100,172); S.addProp('fountain',1300,200); S.addProp('cart',420,190); S.addProp('bench',2300,172); S.addProp('dumpster',2780,180); S.addProp('crates',3060,184); S.addProp('gateClosed',2520,172);
+S.stringLights=true;
+lighting.set(0.55,'#0a0818',true); weather.set(0.6,0.3);
+window.shot=(x,t=3)=>{ camera.cine=null; camera.snap(x); game.time=t; ctx.setTransform(2,0,0,2,0,0); ctx.imageSmoothingEnabled=false;
+  S.update(0.016); S.render(ctx);
+  drawChar(ctx,'gui','front',0,x-camera.rx,205-camera.ry,{});
+  drawChar(ctx,'fe','front',0,x+30-camera.rx,200-camera.ry,{});
+  drawChar(ctx,'thug_a','stance',0,x+70-camera.rx,215-camera.ry,{facing:-1});
+  drawChar(ctx,'vigia','stance',0,x-70-camera.rx,190-camera.ry,{});
+  for(let i=0;i<20;i++) weather.update(0.016);
+  lighting.render(ctx,camera.rx,camera.ry,S.allLights()); weather.render(ctx); lighting.vignette(ctx); return true; };
+window.ready=true;
+</script></body></html>
