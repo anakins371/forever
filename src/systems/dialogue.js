@@ -18,14 +18,15 @@ export const SPEAKERS = {
   senhora: { name: 'Dona Cida', por: 'senhora', pitch: 60 },
   jovem: { name: 'Corredor', por: 'jovem', pitch: 10 },
   vigia: { name: 'Vigia', por: 'vigia', pitch: -150 },
-  capanga: { name: 'Capanga', por: 'thug_a', pitch: -100 },
-  capanga2: { name: 'Capanga', por: 'thug_b', pitch: -90 },
-  capanga3: { name: 'Capanga', por: 'thug_c', pitch: -80 },
+  capanga: { name: 'Capanga', por: 'thug', pitch: -100 },
+  capanga2: { name: 'Capanga', por: 'thug', pitch: -90 },
+  capanga3: { name: 'Capanga', por: 'thug', pitch: -80 },
 };
 
 let root, box, typing = null, advanceRes = null, open = false;
 function portraitURL(sp, mood) {
   const S2 = SPEAKERS[sp]; if (!S2) return null;
+  if (sp === 'fe' && (mood === 'love' || mood === 'happy')) return spritePortrait('fe_feliz') || spritePortrait('fe');
   return spritePortrait(mood === 'serio' && sp === 'gui' ? 'gui_serio' : S2.por);
 }
 function ensure() {

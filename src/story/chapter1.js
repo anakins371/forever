@@ -1,4 +1,6 @@
-// CAPÍTULO 1 — A NOITE DO PEDIDO. World layout, NPCs, interactions, cutscenes and fights.
+// CAPÍTULO 1 — A NOITE DO PEDIDO. World layout, NPCs, interactions, cutscenes and battle events.
+// Fights are story events: enemies walk up to Gui, then the turn-based BattleScreen opens
+// (src/battle). There is no way to start a fight from the map.
 // The save stores `step` + flags; start() rebuilds the world for that point, so a load never
 // lands in a broken state and the story order can't be skipped.
 import { game, flag, setFlag } from '../core/game.js';
@@ -7,7 +9,6 @@ import { events } from '../core/events.js';
 import { autosave } from '../core/save.js';
 import { camera } from '../core/camera.js';
 import { playMusic, stopMusic, sfx, setRain } from '../core/audio.js';
-import { highlightBtn, input } from '../core/input.js';
 import { lighting, weather } from '../world/lighting.js';
 import { fx } from '../world/fx.js';
 import { cs } from '../systems/cutscene.js';
@@ -16,18 +17,16 @@ import { startQuest, progress, isActive, isDone, currentStep, completeQuest } fr
 import { give, has, take, equip } from '../systems/inventory.js';
 import { addClue } from '../systems/investigation.js';
 import { addXP, addMoney } from '../systems/progression.js';
-import { enemies, clearTokens } from '../systems/combat.js';
 import { NPC } from '../entities/npc.js';
-import { Thug } from '../entities/enemy.js';
-import { Vigia } from '../entities/boss.js';
+import { battle } from '../battle/battle.js';
 import { hud } from '../ui/hud.js';
 import { toast } from '../ui/toast.js';
 import { showGameMenu, showChapterComplete } from '../ui/menus.js';
 import { quitToTitle } from '../systems/flow.js';
-import { lerp } from '../core/util.js';
+import { lerp, clamp } from '../core/util.js';
 
 const GATE_X = 2520, FE_X = 2300, BAL_Y = 182;
-let stage = null, data = null, fight = null, tweens = [], hintFlags = {};
+let stage = null, data = null, tweens = [], hintFlags = {};
 const P = () => game.player;
 
 // ------------------------------------------------------------------ helpers
@@ -65,6 +64,7 @@ function townsfolk() {
   stage.add(new NPC('tonho', 'vendedor', 1176, 198, { facing: -1, barks: ['Pipoca quentinha!', 'Psiu! Tá tudo pronto lá em cima.'], talk: () => talk(async () => {
     await say('tonho', 'Gui! Tá tudo do jeito que você pediu. Velas, luzinhas, tudo escondido no mirante.');
     await say('gui', 'Seu Tonho, eu te devo essa.'); await say('tonho', 'Me deve um convite pro casamento. Agora vai, ela chegou faz uns dez minutos.');
+    if (!flag('tonhoTalked')) { await say('tonho', 'Ah, leva uma pipoca. Por conta da casa!'); give('pipoca'); }
     setFlag('tonhoTalked');
   }) }));
   stage.add(new NPC('moca', 'moca', 1440, 190, { facing: 1, barks: ['Bonita noite, não?'], talk: () => talk(async () => {
@@ -95,7 +95,7 @@ function warmLight(on) {
 // ------------------------------------------------------------------ start / restore
 export const chapter1 = {
   start(st, d) {
-    stage = st; data = d; fight = null; tweens = []; hintFlags = {};
+    stage = st; data = d; tweens = []; hintFlags = {};
     buildWorld();
     const s = d.step, loc = d.location;
     const place = (x, y = 205) => { const p = P(); if (loc.x == null || s === 'intro' || s === 'fight1') { p.x = x; p.y = y; } };
@@ -121,7 +121,6 @@ export const chapter1 = {
       if (k >= 1) { tweens.splice(i, 1); t.res(); }
     }
     if (vanLight.on && stage) { const v = stage.prop('van'); if (v) { vanLight.L.x = v.x + (v.v ? -50 : 50); vanLight.L.y = v.y - 12; } }
-    if (fight) updateFight(dt);
     // safety net: the story can never wait on something that isn't there
     if (data.step === 'pista' && flag('symbolSeen') && !stage.find('arnaldo') && game.state.playerControl && !cs.active) spawnArnaldo(true);
   },
@@ -168,7 +167,7 @@ function meetingCutscene() {
     await say('fe', 'Bobo...'); fx.hearts(fe.x, fe.y - 56, 3);
     await say('fe', 'Que lugar lindo. Faz tempo que a gente não para assim, né?');
     await say('gui', 'Por isso eu te chamei aqui. Vem comigo.');
-    await Promise.all([c.move('gui', { x: FE_X - 14, y: BAL_Y + 4 }, 40), c.move('fe', { x: FE_X + 14, y: BAL_Y + 2 }, 36)]);
+    await Promise.all([c.move('gui', { x: FE_X - 16, y: BAL_Y + 4 }, 40), c.move('fe', { x: FE_X + 16, y: BAL_Y + 2 }, 36)]);
     c.face('gui', 1); fe.facing = -1; fe.idle = 'side';
     // ---- proposal
     stopMusic(1.2); await c.wait(1.0);
@@ -177,20 +176,25 @@ function meetingCutscene() {
     if (flag('tonhoTalked')) await narrate('Lá de baixo, Seu Tonho acende as luzes, como combinado.'); playMusic('romance', 2); fx.petals(FE_X, 120, 18);
     await say('fe', 'Gui... o que é isso?', 'love');
     await say('gui', 'Fê, desde o primeiro dia... toda noite ruim ficou mais leve com você.');
+    c.pose('gui', 'propose:0'); c.sfx('click'); await c.wait(0.6); // the ring box comes out of the pocket
     await say('gui', 'Eu não sei o que o futuro guarda.');
-    c.pose('gui', 'kneel'); c.sfx('click'); await c.wait(0.8); fx.hearts(FE_X, 140, 6);
+    c.pose('gui', 'propose:1'); c.pose(fe, 'react:1'); c.sfx('step'); await c.wait(0.9); // kneels — she freezes
+    c.pose('gui', 'propose:2'); await c.wait(0.5);
+    c.pose('gui', 'propose:3'); c.sfx('pickup'); c.pose(fe, 'react:2'); fx.hearts(FE_X, 140, 6);
     await say('gui', 'Mas eu sei com quem eu quero descobrir.');
     await say('gui', 'Fê... quer casar comigo?');
-    await c.wait(0.6);
+    c.pose('gui', 'propose:4'); c.pose(fe, 'react:3'); await c.wait(0.7);
+    c.pose(fe, 'react:4'); fx.hearts(fe.x, fe.y - 56, 4); await c.wait(0.5);
     await say('fe', 'Gui... eu...', 'love');
     // ---- silence, then the interruption
     stopMusic(0.15); await c.wait(1.4);
-    c.sfx('alert'); c.shake(1, 0.2); await c.wait(0.4);
+    c.sfx('alert'); c.shake(1, 0.2); c.pose(fe, 'react:1'); await c.wait(0.4);
     await kidnapping(c);
   }, { skippable: true }).then(() => { setStep('fight1'); autosave('cutscene', true); startFight1(); });
 }
 
 const vanLight = { on: false, L: { x: 0, y: 0, r: 70, col: '#fff4d0', a: 0.9, glow: 0.6, keep: true, prio: 6 } };
+const thug = (id, x, y, facing = 1) => { const t = new NPC(id, 'thug', x, y, { facing, enemy: true, idle: 'front' }); stage.add(t); cs.actors.set(id, t); return t; };
 async function kidnapping(c) {
   const fe = cs.get('fe');
   // headlights sweep in from the park path, the van brakes behind them
@@ -199,14 +203,13 @@ async function kidnapping(c) {
   await tween(van, 'x', 2150, 1.4); c.shake(2, 0.3); fx.dust(2150, 214, 10);
   c.pose('gui', null); c.face('gui', -1); fe.facing = -1;
   warmLight(false); stage.stringLights = false; lighting.set(0.7, '#05030c'); weather.set(0.85, 0.6); tween(stage, 'warmth', 0, 0.3); setRain(0.85); c.music('silence', 0.1);
-  // the gang climbs out
-  const mk = (id, sp, x, y) => { const t = new Thug(sp, x, y, { puppet: true, id }); t.facing = 1; cs.add(t); return t; };
-  const g1 = mk('g1', 'thug_a', 2160, 210), g2 = mk('g2', 'thug_b', 2150, 222);
-  const t1 = mk('t1', 'thug_c', 2140, 212), t2 = mk('t2', 'thug_a', 2140, 224), t3 = mk('t3', 'thug_b', 2135, 200), t4 = mk('t4', 'thug_c', 2130, 218);
-  const vig = new Vigia(2150, 206); vig.puppet = true; vig.id = 'vigiaC'; vig.facing = 1; cs.add(vig);
+  // the gang climbs out (masked, all in black)
+  const g1 = thug('g1', 2160, 210), g2 = thug('g2', 2150, 222);
+  const t1 = thug('t1', 2140, 212), t2 = thug('t2', 2140, 224), t3 = thug('t3', 2135, 200), t4 = thug('t4', 2130, 218);
+  const vig = new NPC('vigiaC', 'vigia', 2150, 206, { idle: 'stance', facing: 1 }); cs.add(vig);
   c.cam(FE_X - 40, 2);
   await Promise.all([c.move(t1, { x: FE_X - 90, y: 194 }, 80), c.move(t2, { x: FE_X - 80, y: 218 }, 80), c.move(t3, { x: FE_X + 70, y: 190 }, 95), c.move(t4, { x: FE_X + 64, y: 214 }, 95), c.move(vig, { x: FE_X - 50, y: 202 }, 60)]);
-  t3.facing = t4.facing = -1;
+  t3.facing = t4.facing = -1; c.pose(fe, null);
   await say('capanga', 'Olha só... que momento bonito.');
   await say('gui', 'Quem são vocês?!', 'serio');
   await say('vigia', 'Ninguém que você vá lembrar.');
@@ -216,79 +219,77 @@ async function kidnapping(c) {
   c.sfx('swingHeavy'); vig.pose = 'impact'; await c.wait(0.12); c.flash('#fff', 0.7); c.sfx('hitHeavy'); c.shake(4, 0.35);
   game.player.flash = 1; c.pose('gui', 'down'); await c.wait(0.5); vig.pose = null;
   await say('fe', 'GUI!!!');
-  await Promise.all([c.move(g1, { x: fe.x - 10, y: fe.y + 4 }, 110), c.move(g2, { x: fe.x + 10, y: fe.y + 6 }, 110)]);
-  c.shake(1, 0.2); await c.wait(0.3);
-  await Promise.all([c.move(fe, { x: 2165, y: 214 }, 70), c.move(g1, { x: 2150, y: 214 }, 70), c.move(g2, { x: 2180, y: 214 }, 70)]);
-  cs.despawn('fe'); cs.despawn('g1'); cs.despawn('g2'); c.sfx('door');
+  await Promise.all([c.move(g1, { x: fe.x - 12, y: fe.y + 4 }, 110), c.move(g2, { x: fe.x + 12, y: fe.y + 6 }, 110)]);
+  // the capture, from the sheet: grabbed by both arms → lifted → carried off
+  const gx = fe.x, gy = fe.y + 5;
+  cs.despawn('fe'); cs.despawn('g1'); cs.despawn('g2');
+  const grab = new NPC('grab', 'captura', gx, gy, { idle: 'grab:0', facing: -1, carry: true, solid: false }); cs.add(grab);
+  c.shake(1, 0.2); await c.wait(0.7);
+  grab.idle = 'grab:1'; c.sfx('hit'); c.shake(1.5, 0.25); await c.wait(0.7);
+  grab.idle = 'grab:2'; await c.wait(0.3);
+  await c.move(grab, { x: 2165, y: 214 }, 62);
+  cs.despawn('grab'); c.sfx('door');
   await c.move(vig, { x: FE_X - 70, y: 200 }, 50); vig.facing = 1;
   await say('vigia', 'Cuidem dele. Sem testemunhas.');
-  await c.move(vig, { x: 2160, y: 214 }, 70); cs.despawn('vigiaC'); c.sfx('door');
+  await Promise.all([c.move(vig, { x: 2160, y: 214 }, 70), c.move(t3, { x: 2170, y: 212 }, 90), c.move(t4, { x: 2160, y: 220 }, 90)]);
+  cs.despawn('vigiaC'); cs.despawn('t3'); cs.despawn('t4'); c.sfx('door');
   c.sfx('boom'); await tween(van, 'x', 1650, 1.3); stage.removeProp(van); vanLight.on = false; lighting.extra.splice(lighting.extra.indexOf(vanLight.L), 1);
   stage.removeProp(stage.prop('candles')); stage.addProp('roses', FE_X, 186, { id: 'roses' });
   removeTownsfolk();
   c.cam(FE_X - 30, 3); await c.wait(0.6);
   c.pose('gui', 'kneel'); await c.wait(0.5); c.pose('gui', null);
   await say('gui', 'FÊ!!!', 'serio');
-  c.music('combat', 0.3); c.shake(2, 0.3);
-  // the four thugs that stayed close in
-  for (const t of [t1, t2, t3, t4]) { t.puppet = false; t.remove = true; cs.actors.delete(t.id); }
+  t1.facing = t2.facing = 1;
 }
 
-// ------------------------------------------------------------------ fights
-function startFight(def) {
-  const make = () => {
-    for (const e of enemies()) e.remove = true; clearTokens();
-    def.list = def.spawns.map((s, i) => { const e = s.boss ? new Vigia(s.x, s.y) : new Thug(s.sprite, s.x, s.y, { hp: s.hp, aggro: !s.wait, id: def.id + i }); e.wait = s.wait || 0; e.aggro = !s.wait; e.facing = s.x > P().x ? -1 : 1; stage.add(e); return e; });
-    fight = def; def.t = 0; stage.arena = def.arena; game.state.setBase(def.boss ? S.BOSS : S.COMBAT); playMusic(def.music || 'combat', 0.4);
-    if (def.boss) hud.setBoss(def.list[0]);
-  };
-  game.checkpoint = { retry: () => { const [x, y] = def.retry; P().revive(x, y); camera.snap(x); fx.clear(); make(); def.onRetry?.(); } };
-  make();
+// ------------------------------------------------------------------ battle events
+// Enemies notice Gui, turn and walk up to him, closing the way (controls locked ~1 s), then the
+// BattleScreen opens. Resolves 'win' | 'flee' | 'abort' (quit to title).
+async function encounter(actors, def, o = {}) {
+  await cs.play(async (c) => {
+    const p = P(); c.cam(p.x, 3);
+    for (const a of actors) { a.faceTo(p.x); a.say?.('!', 0.9); }
+    c.sfx('alert'); await c.wait(0.3);
+    const per = { '-1': 0, 1: 0 };
+    await Promise.all(actors.map((a) => {
+      const side = a.x < p.x ? -1 : 1; const k = per[side]++;
+      const tx = p.x + side * (26 + k * 14), ty = clamp(p.y + (k % 2 ? 9 : -4), 184, 226);
+      if (Math.abs(a.x - tx) > 150) a.x = tx + side * 150; // keep the walk short
+      const d = Math.hypot(tx - a.x, ty - a.y); return c.move(a, { x: tx, y: ty }, Math.max(70, d / 0.85));
+    }));
+    for (const a of actors) a.faceTo(p.x);
+    const near = actors.reduce((m, a) => (Math.abs(a.x - p.x) < Math.abs(m.x - p.x) ? a : m), actors[0]); c.face('gui', near);
+    await c.wait(0.25);
+  }, { letterbox: false, skippable: false });
+  autosave('battle', true); // safe point right before the fight (never mid-battle)
+  const r = await battle.start(def);
+  if (r === 'flee' && o.fleeX != null) { const p = P(); p.x = o.fleeX; p.facing = -1; camera.snap(p.x); o.onFlee?.(); }
+  return r;
 }
-function updateFight(dt) {
-  const f = fight; f.t += dt;
-  const awake = f.list.filter((e) => !e.dead && e.aggro).length;
-  for (const e of f.list) if (!e.aggro && !e.dead && (f.t > e.wait || awake < (f.minAwake || 2))) { e.aggro = true; }
-  if (f.onTick) f.onTick(f, dt);
-  if (f.list.every((e) => e.dead) && !f.ending) {
-    f.ending = true;
-    setTimeout(() => { if (fight !== f) return; fight = null; stage.arena = null; game.checkpoint = null; game.state.setBase(S.EXPLORATION); f.onDone(); }, f.boss ? 1400 : 900);
-  }
-}
-events.on('enemy-killed', ({ e }) => {
-  if (!fight || !fight.list.includes(e)) return;
-  if (fight.id === 'f1') progress('sobreviver', 'capangas');
-});
-events.on('player-hurt', () => { if (fight?.id === 'f1') hintOnce('dodge2', 'Quando aparecer <b style="color:#ff4a5a">!</b> sobre um inimigo, toque em <b>ESQUIVA</b>.', 5); });
-events.on('boss-phase', ({ e }) => { hud.bossPhase(2); e.say?.('Agora chega!'); });
-
 function startFight1() {
   removeTownsfolk(); stage.removeProp(stage.prop('van'));
   if (!isActive('sobreviver') && !isDone('sobreviver')) startQuest('sobreviver');
-  const tut = { ...hintFlags };
-  startFight({
-    id: 'f1', arena: [2000, 2470], retry: [2240, 200], minAwake: 2,
-    spawns: [{ sprite: 'thug_c', x: FE_X - 90, y: 194, hp: 34 }, { sprite: 'thug_a', x: FE_X + 70, y: 212, hp: 34 }, { sprite: 'thug_a', x: FE_X - 80, y: 218, hp: 38, wait: 6 }, { sprite: 'thug_b', x: FE_X + 64, y: 192, hp: 38, wait: 10 }],
-    onRetry: () => { const s = currentStep('sobreviver'); if (s) data.quests.sobreviver.count.capangas = 0; hud.refreshQuest(); },
-    onTick: (f) => {
-      if (f.t > 0.4) { hintOnce('atk', 'Toque em <b>ATAQUE</b> várias vezes para um combo de 3 golpes.', 5); highlightBtn('attack', f.t < 5); }
-      if (f.t > 9) { hintOnce('dodge', 'Use <b>ESQUIVA</b> para escapar dos golpes. Você fica invulnerável durante a esquiva.', 5); highlightBtn('dodge', f.t < 14); }
-      if (f.t > 16 || f.list.filter((e) => e.dead).length >= 2) { if (!hintFlags.skill) setTimeout(() => highlightBtn('skill', false), 5000); hintOnce('skill', '<b>HABILIDADE</b>: uma investida que atravessa os inimigos. Gasta 35 de <b>ENERGIA</b>.', 6); highlightBtn('skill', !!hintFlags.skill && f.t < 22); }
-    },
-    onDone: () => afterFight1(),
-  });
-  void tut;
+  const a = stage.find('t1') || thug('t1', FE_X - 90, 194), b = stage.find('t2') || thug('t2', FE_X - 80, 218);
+  encounter([a, b], {
+    id: 'f1', enemies: ['capanga', 'capanga'], music: 'combat', tutorial: true, canFlee: false,
+    intro: '* Dois capangas ficaram para trás. Eles fecham o caminho!',
+    noFlee: '* Você não pode fugir! Eles sabem para onde levaram a Fê.',
+  }).then((r) => { if (r === 'win') afterFight1([a, b]); });
 }
-function afterFight1() {
-  for (const k of ['attack', 'dodge', 'skill']) highlightBtn(k, false);
-  if (isActive('sobreviver')) completeQuest('sobreviver');
-  hintOnce('xp', 'Inimigos, missões e pistas dão <b>XP</b>. Subir de nível aumenta HP, dano e Power.', 6);
+function afterFight1(actors) {
+  progress('sobreviver', 'capangas', 2); if (isActive('sobreviver')) completeQuest('sobreviver');
   cs.play(async (c) => {
-    c.music('sad', 1.5); await c.wait(1.2);
+    for (const a of actors) { a.faceTo(1800); a.say('!', 0.6); }
+    await Promise.all(actors.map((a, i) => c.move(a, { x: 1880 - i * 20, y: a.y }, 120)));
+    for (const a of actors) a.remove = true;
+    c.music('sad', 1.5); await c.wait(0.8);
     await say('gui', 'Fê...', 'serio');
     await say('gui', 'Eles foram pelo caminho do parque. Uma van, sem placa.');
     await say('gui', 'Calma. Pensa. Tem que ter alguma coisa aqui.', 'serio');
-  }).then(() => { setStep('pista'); startQuest('pista'); setupPista(); playMusic('investigate', 2); autosave('quest', true); });
+  }).then(() => {
+    setStep('pista'); startQuest('pista'); setupPista(); playMusic('investigate', 2); autosave('quest', true);
+    hintOnce('xp', 'Batalhas, missões e pistas dão <b>XP</b>. Subir de nível aumenta HP, dano e Power.', 6);
+  });
 }
 
 // ------------------------------------------------------------------ 3. UMA PRIMEIRA PISTA
@@ -404,47 +405,51 @@ function setupAlley(fresh) {
 }
 function alleyFight() {
   cs.play(async (c) => {
-    const a = new Thug('thug_b', 2870, 182, { puppet: true, id: 'a1' }); a.facing = -1; cs.add(a); c.sfx('door');
-    c.cam(2790, 2.5); await a.moveTo(2850, 196, 60);
+    const a = thug('a1', 2870, 182, -1), b = thug('a2', 2965, 214, -1); c.sfx('door');
+    c.cam(2790, 2.5); await Promise.all([a.moveTo(2850, 196, 60), b.moveTo(2930, 212, 60)]);
     await say('capanga2', 'Ih, olha aí. O namoradinho veio buscar ela.');
     await say('gui', 'Saiam da frente.', 'serio');
-    a.remove = true;
-  }).then(() => startFight({
-    id: 'f2', arena: [2580, 2990], retry: [2640, 206], minAwake: 2,
-    spawns: [{ sprite: 'thug_b', x: 2850, y: 196 }, { sprite: 'thug_a', x: 2960, y: 212 }, { sprite: 'thug_c', x: 2600, y: 222, wait: 5 }],
-    onDone: () => { setFlag('alleyFight'); progress('vigia', 'beco'); playMusic('investigate', 2); autosave('fight', true); hud.hint('Siga até o <b>Galpão 9</b>.', 4); },
-  }));
+  }).then(() => runAlley());
 }
-function bossIntro(skipScene = false) {
-  const go = () => startFight({
-    id: 'boss', boss: true, music: 'boss', arena: [2960, 3320], retry: [3010, 206],
-    spawns: [{ boss: true, x: 3200, y: 204 }],
-    onRetry: () => hud.setBoss(fight.list[0]),
-    onDone: () => afterBoss(),
+function runAlley() {
+  const a = stage.find('a1') || thug('a1', 2850, 196, -1), b = stage.find('a2') || thug('a2', 2930, 212, -1);
+  encounter([a, b], { id: 'f2', enemies: ['capanga', 'capanga'], music: 'combat', canFlee: 'chance', intro: '* Os capangas do beco partem para cima!' }, {
+    fleeX: 2610, onFlee: () => { a.x = 2850; a.y = 196; b.x = 2930; b.y = 212; a.facing = b.facing = -1; },
+  }).then((r) => {
+    if (r === 'win') {
+      a.remove = b.remove = true; setFlag('alleyFight'); progress('vigia', 'beco'); playMusic('investigate', 2); autosave('fight', true); hud.hint('Siga até o <b>Galpão 9</b>.', 4);
+    } else if (r === 'flee') {
+      playMusic('investigate', 2); hud.hint('Você recuou. Os capangas ainda guardam o beco.', 4);
+      stage.trigger({ x0: 2680, x1: 9999, cond: () => !flag('alleyFight'), fn: () => runAlley() });
+    }
   });
-  if (skipScene) { go(); return; }
+}
+function bossIntro() {
   cs.play(async (c) => {
-    const v = new Vigia(3220, 200); v.puppet = true; v.id = 'vigiaB'; v.facing = -1; cs.add(v);
+    const v = new NPC('vigiaB', 'vigia', 3220, 200, { idle: 'stance', facing: -1, enemy: true }); cs.add(v);
     c.cam(3150, 2.2); await c.move('gui', { x: 3060, y: 204 }, 60); c.face('gui', 1);
     progress('vigia', 'galpao');
     await say('vigia', 'Teimoso. Devia ter ficado no chão.');
     await say('gui', 'Cadê ela?!', 'serio');
     await say('vigia', 'Longe daqui. E você... fica.');
     await c.bossCard('VIGIA', 'Braço direito do Véu Negro');
-    cs.despawn('vigiaB');
-  }).then(go);
+  }).then(() => runBoss());
 }
-function afterBoss() {
-  hud.setBoss(null); stopMusic(1.5); setFlag('bossDone');
-  const v = enemies()[0]; const x = (v && v.x) || 3150;
+function runBoss() {
+  const v = stage.find('vigiaB') || cs.add(new NPC('vigiaB', 'vigia', 3200, 204, { idle: 'stance', facing: -1, enemy: true }));
+  encounter([v], { id: 'boss', enemies: ['vigia'], music: 'boss', canFlee: false, intro: '* O VIGIA bloqueia a porta do Galpão 9.', noFlee: '* Você não pode fugir!' })
+    .then((r) => { if (r === 'win') afterBoss(v); });
+}
+function afterBoss(v) {
+  stopMusic(1.5); setFlag('bossDone');
+  const x = v.x || 3150; v.remove = true; cs.actors.delete('vigiaB');
   cs.play(async (c) => {
-    c.cam(x, 2); await c.wait(1);
+    c.cam(x, 2); await c.wait(0.6);
     const d = new NPC('vigiaDown', 'vigia', x, 206, { solid: false }); d.rot = Math.PI / 2; d.pose = 'block'; d.idle = 'block'; d.h = 20; cs.add(d);
-    for (const e of game.stage.entities) if (e.boss) e.remove = true;
     await say('vigia', 'Heh... tarde demais, garoto...');
     await say('vigia', 'Ela já... tá com o Chefe.');
     d.remove = true;
-  }).then(() => { addXP(120, 'boss'); fx.text(P().x, P().y - 64, '+120 XP', '#c8a8ff'); dropBilhete(x); autosave('boss', true); });
+  }).then(() => { dropBilhete(x); autosave('boss', true); });
 }
 function dropBilhete(x) {
   stage.addSpot({ id: 'bilhete', x, y: 208, label: 'PEGAR', marker: true, col: '#ffffff', markerY: 10, cond: () => !flag('bilheteTaken'), fn: () => finale() });

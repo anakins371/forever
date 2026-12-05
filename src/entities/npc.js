@@ -1,7 +1,7 @@
 // NPCs (townsfolk, Fê, Seu Arnaldo) — idle, optional jogging route, proximity barks, talk handler,
 // cutscene movement. Pickups — items lying on the ground (auto-collected drops or PEGAR spots).
 import { game } from '../core/game.js';
-import { Body, drawBubble } from './entity.js';
+import { Body, drawBubble, parsePose } from './entity.js';
 import { frames, frameCount } from '../art/sprites.js';
 import { give } from '../systems/inventory.js';
 import { ITEMS } from '../data/items.js';
@@ -14,7 +14,8 @@ export class NPC extends Body {
     this.talk = o.talk || null; this.talkCond = o.talkCond || null; this.barks = o.barks || null; this.barkT = rand(0, 3); this.bubble = null;
     this.idle = o.idle || (frames(sprite, 'side') ? 'side' : 'front'); this.walkAnim = frames(sprite, 'walk') ? 'walk' : frames(sprite, 'run') ? 'run' : null;
     this.route = o.route || null; this.solid = o.solid ?? true; this.heavy = true; this.light = o.light || null; this.pose = null;
-    this.moveTarget = null; this.walkFps = this.walkAnim === 'walk' ? 9 : 10;
+    this.moveTarget = null; this.walkFps = this.walkAnim === 'walk' ? (sprite === 'thug' ? 7 : 8) : 10; this.isEnemy = !!o.enemy; this.carry = !!o.carry;
+    if (o.idleAnim) this.idle = o.idleAnim;
   }
   update(dt) {
     this.physics(dt);
@@ -40,10 +41,11 @@ export class NPC extends Body {
   moveTo(x, y, speed = 50) { return new Promise((res) => (this.moveTarget = { x, y, speed, done: res })); }
   draw(ctx, cx, cy) {
     this.drawShadow(ctx, cx, cy, 10);
-    let a = this.pose || this.idle, n = 0;
-    if (this.moving && this.walkAnim) { a = this.walkAnim; n = Math.floor(game.time * this.walkFps) % frameCount(this.sprite, a); }
-    const bob = !this.moving && !this.walkAnim && this.sprite !== 'fe' ? 0 : 0;
-    this.drawSprite(ctx, cx, cy, a, n, { oy: bob });
+    const p = parsePose(this.pose || this.idle); let a = p.anim, n = p.n;
+    if (this.moving && this.walkAnim && !this.carry) { a = this.walkAnim; n = Math.floor(game.time * this.walkFps) % frameCount(this.sprite, a); }
+    // carried groups (capture) bob instead of walking
+    const bob = this.moving && this.carry ? -Math.abs(Math.sin(game.time * 12)) * 1.5 : 0;
+    this.drawSprite(ctx, cx, cy, a, n, { oy: bob, ...(this.drawOpt || {}) });
   }
   drawOverlay(ctx, cx, cy) {
     if (this.bubble) drawBubble(ctx, this.x - cx, this.y - this.h - 6 - cy, this.bubble.text, Math.min(1, this.bubble.t * 3));
@@ -73,6 +75,7 @@ export function drawItemIcon(ctx, id, x, y) {
   const R = (a, b, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x + a, y + b, w, h); };
   const icon = ITEMS[id]?.icon;
   if (icon === 'bandage') { R(-4, -2, 8, 5, '#e8e2d6'); R(-4, -2, 8, 1, '#fffaf0'); R(-1, -2, 2, 5, '#d24a52'); R(-4, 0, 8, 1, '#d24a52'); }
+  else if (icon === 'popcorn') { R(-3, -1, 7, 5, '#e8e2d6'); R(-3, -1, 1, 5, '#d24a52'); R(0, -1, 1, 5, '#d24a52'); R(3, -1, 1, 5, '#d24a52'); R(-3, -4, 7, 3, '#fff2c0'); R(-2, -5, 2, 1, '#fffaf0'); R(1, -5, 2, 1, '#ffe08a'); }
   else if (icon === 'key') { R(-4, -2, 3, 3, '#c89a4a'); R(-1, -1, 5, 1, '#c89a4a'); R(2, 0, 1, 2, '#c89a4a'); }
   else if (icon === 'gloves') { R(-4, -3, 4, 5, '#6a4026'); R(1, -3, 4, 5, '#6a4026'); R(-4, -3, 4, 1, '#8a5a36'); R(1, -3, 4, 1, '#8a5a36'); }
   else if (icon === 'ring') { R(-4, -2, 8, 5, '#8a1a2a'); R(-4, -2, 8, 1, '#c03a4a'); R(-1, -4, 2, 2, '#f6e08a'); R(-2, -5, 1, 1, '#f6e08a'); R(1, -5, 1, 1, '#f6e08a'); R(-1, -6, 2, 1, '#ffffff'); }

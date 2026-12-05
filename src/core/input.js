@@ -1,6 +1,9 @@
-// MOBILE CONTROLS — floating joystick on the left, four big buttons on the right
-// (ATAQUE, ESQUIVA, HABILIDADE, INTERAGIR). Size, opacity, sensitivity and vibration come from
-// the settings; the layout can be edited by dragging. Keyboard fallback for desktop testing.
+// EXPLORATION CONTROLS — floating joystick on the left and one contextual INTERAGIR button
+// (CONVERSAR / INVESTIGAR / ABRIR / PEGAR). There is no attack, dodge or skill input anywhere on the
+// map: fighting only exists inside the BattleScreen (src/battle). Size, opacity, sensitivity and
+// vibration come from the settings; the layout can be edited by dragging. Keyboard fallback for desktop.
+// input.enabled = false (battles, cutscenes) hides nothing by itself but makes every exploration
+// input inert: the joystick stops reading and pollInput reports no movement.
 import { game } from './game.js';
 import { icon } from '../ui/icons.js';
 import { clamp } from './util.js';
@@ -8,16 +11,10 @@ import { DEFAULT_LAYOUT, saveSettings } from './settings.js';
 import { events } from './events.js';
 
 const BTN_DEF = {
-  attack: { svg: 'fist', lb: 'ATAQUE', size: 84 },
-  dodge: { svg: 'dash', lb: 'ESQUIVA', size: 62 },
-  skill: { svg: 'burst', lb: 'HABILIDADE', size: 62 },
-  interact: { svg: 'search', lb: 'INTERAGIR', size: 60 },
+  interact: { svg: 'search', lb: 'INTERAGIR', size: 76 },
 };
-const KEYMAP = {
-  KeyJ: 'attack', KeyZ: 'attack', KeyK: 'dodge', Space: 'dodge', KeyX: 'dodge', KeyL: 'skill', KeyC: 'skill',
-  KeyE: 'interact', Enter: 'interact', Escape: 'pause', KeyP: 'pause', KeyI: 'menu', Tab: 'menu',
-};
-const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+const KEYMAP = { KeyE: 'interact', Enter: 'interact', Space: 'interact', Escape: 'pause', KeyP: 'pause', KeyI: 'menu', Tab: 'menu' };
+export const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 
 export const input = {
   move: { x: 0, y: 0, mag: 0 },
@@ -60,14 +57,14 @@ export function initInput() {
   joyBase = el('div', 'joy-base'); joyKnob = el('div', 'joy-knob'); joyBase.appendChild(joyKnob); root.appendChild(joyBase);
   for (const id in BTN_DEF) {
     const d = BTN_DEF[id]; const b = el('div', 'cbtn ' + id); b.dataset.id = id;
-    b.innerHTML = `<span class="ic">${icon(d.svg)}</span><span class="lb">${d.lb}</span><i class="cd"></i><span class="cost"></span>`;
+    b.innerHTML = `<span class="ic">${icon(d.svg)}</span><span class="lb">${d.lb}</span>`;
     root.appendChild(b); input.els[id] = b; bindButton(b, id);
   }
   // joystick: appears where the thumb lands inside the left zone
   joyZone.addEventListener('pointerdown', (e) => {
     if (input.editMode) { selectEdit(null); return; }
     e.preventDefault(); input.usingTouch = e.pointerType !== 'mouse';
-    if (joy.id !== null) return;
+    if (joy.id !== null || !input.enabled) return;
     joy.id = e.pointerId; joy.active = true; joy.cx = e.clientX; joy.cy = e.clientY;
     try { joyZone.setPointerCapture(e.pointerId); } catch (err) { /* synthetic events */ }
     joyBase.style.left = e.clientX + 'px'; joyBase.style.top = e.clientY + 'px'; joyBase.classList.add('active');
@@ -75,6 +72,7 @@ export function initInput() {
   });
   joyZone.addEventListener('pointermove', (e) => {
     if (e.pointerId !== joy.id) return;
+    if (!input.enabled) { resetJoy(); return; }
     const s = game.settings; const R = (56 / (s.sensitivity || 1)) * (s.layout.joy.s || 1) * (s.btnScale || 1);
     let dx = e.clientX - joy.cx, dy = e.clientY - joy.cy; const m = Math.hypot(dx, dy);
     if (m > R * 1.25) { // drag the base along so the thumb never loses the stick
@@ -95,8 +93,9 @@ export function initInput() {
     if (e.target && e.target.tagName === 'INPUT') return;
     input.usingTouch = false;
     const a = KEYMAP[e.code];
-    if (a && game.state?.playerControl) { e.preventDefault(); if (!e.repeat) input._press(a); }
-    else if (a === 'pause' || a === 'menu') { if (!e.repeat) events.emit('key-' + a); }
+    if (a === 'pause' || a === 'menu') { if (!e.repeat) events.emit('key-' + a); }
+    else if (a && input.enabled && game.state?.playerControl) { e.preventDefault(); if (!e.repeat) input._press(a); }
+    // raw movement keys are kept even when exploration is off: the battle reads them for the heart
     if (MOVE_KEYS.includes(e.code)) { input._keys.add(e.code); e.preventDefault(); input.lastTouch = performance.now() / 1000; }
   });
   window.addEventListener('keyup', (e) => { const a = KEYMAP[e.code]; if (a) input._release(a); input._keys.delete(e.code); });
@@ -112,6 +111,7 @@ function bindButton(b, id) {
     e.preventDefault(); e.stopPropagation(); input.usingTouch = e.pointerType !== 'mouse';
     pid = e.pointerId; try { b.setPointerCapture(pid); } catch (err) { /* synthetic events */ }
     if (input.editMode) { selectEdit(id); const r = b.getBoundingClientRect(); dragOff = { x: e.clientX - (r.left + r.width / 2), y: e.clientY - (r.top + r.height / 2) }; return; }
+    if (!input.enabled) return;
     b.classList.add('down'); input._press(id); input.vibrate(b.classList.contains('disabled') ? 4 : 10);
   });
   b.addEventListener('pointermove', (e) => {
@@ -162,6 +162,7 @@ export function scaleSelected(v) { if (!selEdit) return; game.settings.layout[se
 
 // ---- per-frame keyboard → vector ----
 export function pollInput() {
+  if (!input.enabled) { input.move.x = input.move.y = input.move.mag = 0; return; }
   if (input.override) { Object.assign(input.move, input.override); return; } // automated playtests
   if (input._keys.size) {
     let x = 0, y = 0; const k = input._keys;
@@ -172,7 +173,9 @@ export function pollInput() {
 }
 
 // ---- hooks used by the player / HUD ----
-export function showControls(v) { root.classList.toggle('hidden', !v); if (!v) input.clearAll(); }
+export function showControls(v) { if (v && !input.enabled) return; root.classList.toggle('hidden', !v); if (!v) input.clearAll(); }
+// Turn the whole exploration control layer on/off (battles): hidden AND inert.
+export function setExplorationControls(on) { input.enabled = on; input.clearAll(); root.classList.toggle('hidden', !on); root.classList.toggle('off', !on); }
 const INTERACT_ICON = { CONVERSAR: 'talk', INVESTIGAR: 'search', ABRIR: 'door', PEGAR: 'hand' };
 export function setInteract(label) {
   if (input.editMode || label === input.interactLabel) return; input.interactLabel = label;
@@ -181,12 +184,3 @@ export function setInteract(label) {
   b.querySelector('.lb').textContent = label || 'INTERAGIR';
   b.querySelector('.ic').innerHTML = icon(INTERACT_ICON[label] || 'search');
 }
-export function setCooldown(id, frac) { const cd = input.els[id]?.querySelector('.cd'); if (cd) cd.style.setProperty('--p', Math.round(clamp(frac, 0, 1) * 100) + '%'); }
-export function setBtnState(id, { disabled, ready, cost } = {}) {
-  const b = input.els[id]; if (!b) return;
-  if (disabled !== undefined) b.classList.toggle('disabled', disabled);
-  if (ready !== undefined) b.classList.toggle('ready', ready);
-  if (cost !== undefined) b.querySelector('.cost').textContent = cost;
-}
-export function setBtnLocked(id, locked) { input.els[id]?.classList.toggle('locked', locked); }
-export function highlightBtn(id, on) { input.els[id]?.classList.toggle('hint', on); }

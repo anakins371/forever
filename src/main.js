@@ -12,6 +12,8 @@ import { fx } from './world/fx.js';
 import { lighting, weather } from './world/lighting.js';
 import { cs } from './systems/cutscene.js';
 import { initFlow, updateFlow } from './systems/flow.js';
+import { battle } from './battle/battle.js';
+import { heart, projectiles } from './battle/arena.js';
 import { hud } from './ui/hud.js';
 import { showTitle, showAnalyzing } from './ui/menus.js';
 
@@ -48,12 +50,21 @@ function update(dt) {
     game.time += sdt; game.dt = sdt; game.frame++;
     game.stage.update(sdt); fx.update(sdt); cs.update(dt);
     camera.update(dt); lighting.update(dt);
+  } else if (st.base === S.BATTLE) {
+    if (st.battling) { game.time += dt; battle.update(dt); }
   } else if (st.base === S.TITLE) game.time += dt;
+  battle.updatePost(dt);
   weather.update(dt);
   updateFlow(dt); hud.update(dt);
   input.endFrame();
 }
 function render() {
+  ctx.setTransform(game.rs, 0, 0, game.rs, 0, 0); ctx.imageSmoothingEnabled = false;
+  if (game.state.base === S.BATTLE && battle.active) { battle.render(ctx, renderWorld); return; }
+  renderWorld();
+  if (battle.post.a > 0 && game.stage) { ctx.globalAlpha = battle.post.a; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, game.vw, game.vh); ctx.globalAlpha = 1; }
+}
+function renderWorld() {
   const W = game.vw, H = game.vh;
   ctx.setTransform(game.rs, 0, 0, game.rs, 0, 0); ctx.imageSmoothingEnabled = false;
   if (game.stage && game.player) {
@@ -90,4 +101,5 @@ async function boot() {
 }
 window.addEventListener('error', (e) => console.error('[erro]', e.message));
 window.__game = game;
+window.__battle = { battle, heart, projectiles }; // automated playtests
 boot();

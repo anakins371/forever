@@ -13,17 +13,14 @@ export const QUALITY = {
 
 export const DEFAULT_LAYOUT = {
   joy: { x: 0.15, y: 0.72, s: 1 },
-  attack: { x: 0.885, y: 0.74, s: 1 },
-  dodge: { x: 0.95, y: 0.5, s: 1 },
-  skill: { x: 0.775, y: 0.86, s: 1 },
-  interact: { x: 0.73, y: 0.6, s: 1 },
+  interact: { x: 0.88, y: 0.74, s: 1 },
 };
 
 export function defaults() {
   return {
     quality: 'MEDIA', fps: 60, particles: true, shadows: true, autoDetected: false,
     music: 0.7, sfx: 0.8, voice: 0.6,
-    sensitivity: 1, btnScale: 1, ctlOpacity: 0.8, vibration: true, autoTarget: true,
+    sensitivity: 1, btnScale: 1, ctlOpacity: 0.8, vibration: true, heartControl: 'ARRASTAR',
     fastText: false, textSpeed: 1, difficulty: 'NORMAL',
     screenShake: 1,
     layout: JSON.parse(JSON.stringify(DEFAULT_LAYOUT)),
@@ -34,6 +31,7 @@ export function loadSettings() {
   let s = defaults();
   try { const raw = localStorage.getItem(KEY); if (raw) s = Object.assign(s, JSON.parse(raw)); } catch (e) { console.warn('settings corrupt, using defaults'); }
   if (!QUALITY[s.quality]) s.quality = 'MEDIA';
+  delete s.autoTarget; if (s.heartControl !== 'JOYSTICK') s.heartControl = 'ARRASTAR';
   s.layout ||= {}; for (const k in DEFAULT_LAYOUT) if (!s.layout[k]) s.layout[k] = { ...DEFAULT_LAYOUT[k] };
   for (const k of Object.keys(s.layout)) if (!DEFAULT_LAYOUT[k]) delete s.layout[k];
   game.settings = s; applySettings(); return s;

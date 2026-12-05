@@ -6,7 +6,7 @@ export const QUESTS = {
   },
   sobreviver: {
     name: 'A NOITE DO PEDIDO', reward: { xp: 50 },
-    steps: [{ id: 'capangas', text: 'Derrote os capangas', count: 4 }],
+    steps: [{ id: 'capangas', text: 'Vença os capangas', count: 2 }],
   },
   pista: {
     name: 'UMA PRIMEIRA PISTA', reward: { xp: 100, money: 50 },

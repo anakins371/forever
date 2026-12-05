@@ -1,5 +1,5 @@
 // Service worker: cache-first for offline play (PWA). Bump VERSION when files change.
-const VERSION = 'ft-v3';
+const VERSION = 'ft-v4';
 const FILES = [
   './',
   'index.html',
@@ -13,6 +13,11 @@ const FILES = [
   'src/art/props.js',
   'src/art/scenery.js',
   'src/art/sprites.js',
+  'src/battle/arena.js',
+  'src/battle/battle.js',
+  'src/battle/enemies.js',
+  'src/battle/patterns.js',
+  'src/battle/ui.js',
   'src/core/audio.js',
   'src/core/camera.js',
   'src/core/device.js',
@@ -27,14 +32,11 @@ const FILES = [
   'src/data/clues.js',
   'src/data/items.js',
   'src/data/quests.js',
-  'src/entities/boss.js',
-  'src/entities/enemy.js',
   'src/entities/entity.js',
   'src/entities/npc.js',
   'src/entities/player.js',
   'src/main.js',
   'src/story/chapter1.js',
-  'src/systems/combat.js',
   'src/systems/cutscene.js',
   'src/systems/dialogue.js',
   'src/systems/flow.js',

@@ -30,14 +30,26 @@ SHEETS = {
     'gui_atk': ('gui_atacando.jpg', (11, 11, 13), 7, GUI_H / 450 * 1.1),
     'fe_views': ('fe_vistas.jpg', (33, 34, 40), 12, FE_H / 445 * 1.33),
     'fe_walk': ('fe_andando.jpg', (37, 40, 45), 12, FE_H / 445),
+    # second batch of sheets (scale = target height / source height of the standing frame)
+    'gui_walk2': ('gui_andando.jpg', (20, 19, 24), 7, 101 / 1020),
+    'gui_prop': ('gui_pedido.jpg', (17, 17, 20), 7, 101 / 1021),
+    'fe_walk2': ('fe_andando2.jpg', (36, 39, 44), 10, 93 / 986),
+    'fe_react': ('fe_reacao.jpg', (35, 37, 42), 10, 93 / 494),
+    'thug': ('capanga.jpg', (35, 40, 44), 10, 100 / 896, {'shadow': (22, 27, 31), 'stol': 5}),
+    'capture': ('captura.jpg', (36, 40, 46), 10, 100 / 875, {'shadow': (22, 27, 31), 'stol': 5}),
 }
 
 
 def cut_sheet(name):
-    f, bg, tol, scale = SHEETS[name]
+    f, bg, tol, scale, *opt = SHEETS[name]
+    opt = opt[0] if opt else {}
     a = np.array(Image.open(os.path.join(SRC, f)).convert('RGB')).astype(int)
     d = np.abs(a - np.array(bg)).max(2)
     cand = d <= tol
+    if 'shadow' in opt:
+        # dark figures (boots ~ shadow): treat the painted ground shadow as background too;
+        # the closed black outline keeps the flood out of the clothes
+        cand |= np.abs(a - np.array(opt['shadow'])).max(2) <= opt.get('stol', 5)
     # erode before the flood so the fill can't leak through thin gaps in the outline into
     # clothes that happen to match the background colour, then grow back
     er = ndimage.binary_erosion(cand, iterations=4, border_value=1)
@@ -59,7 +71,8 @@ def cut_sheet(name):
         m = lab2[y0:y1, x0:x1] == li
         m = ndimage.binary_fill_holes(ndimage.binary_closing(m, iterations=4, border_value=0)) & ndimage.binary_dilation(m, iterations=3)
         rgb = a[y0:y1, x0:x1].copy()
-        m = drop_shadow(rgb, m, name)
+        if 'shadow' not in opt:
+            m = drop_shadow(rgb, m, name)
         out.append(downscale(rgb, m, scale))
     return out
 
@@ -128,6 +141,9 @@ def anchor(f, mode='head'):
     """Foot anchor: x = centre of the head (stable between frames), y = lowest opaque row."""
     h, w = f.shape[:2]
     a = f[..., 3] > 0
+    lab, n = ndimage.label(a)
+    if n > 1:  # ignore detached sparkles/hearts
+        a = lab == (int(np.argmax(ndimage.sum(a, lab, range(1, n + 1)))) + 1)
     top = a[: max(4, int(h * 0.3))]
     xs = np.nonzero(top.any(0))[0]
     ax = (xs.min() + xs.max() + 1) / 2 if len(xs) else w / 2
@@ -137,13 +153,20 @@ def anchor(f, mode='head'):
 # ---------------------------------------------------------------- base frames
 def base_frames():
     run = cut_sheet('gui_run'); de = cut_sheet('gui_def'); at = cut_sheet('gui_atk')
-    fv = cut_sheet('fe_views'); fw = cut_sheet('fe_walk')
+    fv = cut_sheet('fe_views')
+    gw = cut_sheet('gui_walk2'); gp = cut_sheet('gui_prop'); fw = cut_sheet('fe_walk2'); fr = cut_sheet('fe_react')
     gui = {
-        'front': [run[0]], 'run': run[1:5], 'guard': [at[0]], 'stance': [at[4]],
+        'front': [gw[0]], 'walk': gw[1:5], 'run': run[1:5], 'guard': [at[0]], 'stance': [at[4]],
         'jab': [at[1]], 'cross': [at[2]], 'impact': [at[3]], 'block': [de[1], de[2], de[3]], 'stance2': [de[4]],
+        'propose': gp[:5],  # 0 standing with the ring box, 1-4 kneeling (closed, opening, open, smiling)
     }
-    fe = {'front': [fv[0]], 'side': [fv[1]], 'back': [fv[2]], 'walk': fw}
+    fe = {'front': [fv[0]], 'side': [fw[0]], 'back': [fv[2]], 'walk': fw[1:5], 'react': fr[:5]}
     return gui, fe
+
+
+def gang_frames():
+    t = cut_sheet('thug'); c = cut_sheet('capture')
+    return {'front': [t[0]], 'walk': t[1:4]}, {'grab': c[:3]}
 
 
 def quantize_set(anims, n):
@@ -426,10 +449,7 @@ def make_female(fe_front, spec):
 
 COMBAT = ['front', 'run', 'guard', 'stance', 'jab', 'cross', 'impact', 'block', 'stance2']
 MALE = {
-    # gang (full combat set)
-    'thug_a': dict(anims=COMBAT, skin='tan', clothes=((10, 10, 14), (46, 48, 58), (92, 96, 112)), acc=[('hood', (40, 42, 52)), ('mask', (140, 28, 36))]),
-    'thug_b': dict(anims=COMBAT, skin='brown', clothes=((14, 6, 8), (88, 26, 32), (150, 58, 60)), hair=((10, 8, 8), (24, 20, 20), (48, 40, 38)), acc=[('cap', (30, 30, 36))]),
-    'thug_c': dict(anims=COMBAT, skin='light', clothes=((10, 12, 8), (52, 58, 40), (98, 106, 76)), acc=[('beanie', (22, 22, 28)), ('mask', (18, 18, 22))]),
+    # gang lieutenant (the masked gang itself comes from capanga.jpg)
     'vigia': dict(anims=COMBAT, skin='tan', clothes=((14, 8, 6), (78, 48, 32), (140, 96, 66)), shoes=((20, 18, 18), (60, 56, 56), (100, 96, 96)),
                   acc=[('beanie', (16, 16, 20), (150, 30, 40)), ('beard', (34, 24, 20))], scale=(1.18, 1.2)),
     # townsfolk (standing)
@@ -445,10 +465,13 @@ FEMALE = {
 }
 
 
-def build_cast(gui, fe):
+def build_cast(gui, fe, thug=None, capture=None):
     cast = {'gui': gui, 'fe': fe}
+    if thug: cast['thug'] = thug
+    if capture: cast['captura'] = capture
+    base = {k: v for k, v in gui.items() if k in COMBAT}
     for k, spec in MALE.items():
-        cast[k] = make_male(gui, spec, spec['anims'])
+        cast[k] = make_male(base, spec, spec['anims'])
     for k, spec in FEMALE.items():
         cast[k] = make_female(fe['front'][0], spec)
     return cast
@@ -494,6 +517,7 @@ def build_atlas(cast):
     for cid, anims in cast.items():
         if 'front' in anims:
             ports[cid] = portrait(anims['front'][0])
+    ports['fe_feliz'] = portrait(cast['fe']['react'][3])
     ports['gui_serio'] = portrait(cast['gui']['guard'][0])
     for k, f in ports.items():
         items.append((('portrait', k, 0), f))
@@ -510,9 +534,12 @@ def build_atlas(cast):
 
 if __name__ == '__main__':
     gui, fe = base_frames()
-    gui = quantize_set(gui, 64)
-    fe = quantize_set(fe, 64)
-    cast = build_cast(gui, fe)
+    thug, capture = gang_frames()
+    gui = quantize_set(gui, 80)
+    fe = quantize_set(fe, 72)
+    thug = quantize_set(thug, 40)
+    capture = quantize_set(capture, 72)
+    cast = build_cast(gui, fe, thug, capture)
     atlas, chars = build_atlas(cast)
     Image.fromarray(atlas, 'RGBA').save(OUT_PNG, optimize=True)
     with open(OUT_JSON, 'w') as fh:

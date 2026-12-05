@@ -161,6 +161,13 @@ const SFX = {
   denied: () => voice(sfxBus, 'square', 150, ctx.currentTime, 0.12, { peak: 0.08, r: 0.05, send: 0 }),
   thunder: () => noise(sfxBus, ctx.currentTime, 2.2, 200, 'lowpass', 0.6, 0.6),
   step: () => noise(sfxBus, ctx.currentTime, 0.03, 700, 'lowpass', 0.04),
+  // battle hooks
+  battleStart: () => { sweep('sawtooth', 220, 880, 0.25, 0.1, sfxBus, 0.3); noise(sfxBus, ctx.currentTime, 0.3, 3000, 'highpass', 0.12); const t = ctx.currentTime; [60, 63, 67].forEach((n, i) => voice(sfxBus, 'square', mtof(n + 12), t + 0.18 + i * 0.05, 0.08, { peak: 0.05, r: 0.05 })); },
+  menuConfirm: () => { const t = ctx.currentTime; voice(sfxBus, 'square', mtof(79), t, 0.04, { peak: 0.05, r: 0.03, send: 0 }); voice(sfxBus, 'square', mtof(84), t + 0.05, 0.06, { peak: 0.05, r: 0.04, send: 0 }); },
+  attackMiss: () => { noise(sfxBus, ctx.currentTime, 0.18, 1800, 'bandpass', 0.15); sweep('triangle', 500, 200, 0.15, 0.06); },
+  playerDamage: () => { sweep('square', 420, 110, 0.16, 0.14, sfxBus, 0); noise(sfxBus, ctx.currentTime, 0.08, 1200, 'lowpass', 0.25); },
+  playerDefeat: () => { const t = ctx.currentTime; [64, 60, 57, 52].forEach((n, i) => voice(sfxBus, 'triangle', mtof(n), t + i * 0.18, 0.3, { peak: 0.12, d: 0.2, r: 0.2, send: 0.5 })); noise(sfxBus, t + 0.05, 0.25, 2500, 'highpass', 0.15); },
+  victory: () => { const t = ctx.currentTime; [67, 72, 76, 79, 84].forEach((n, i) => INST.bell(sfxBus, n, t + i * 0.08, 0.5, 1.1)); },
   firework: () => { setTimeout(() => SFX.boom(), 500); sweep('sine', 300, 1600, 0.5, 0.05); },
 };
 export function sfx(name, vol = 1) { if (!ctx || ctx.state !== 'running') return; const f = SFX[name]; if (!f) return; try { if (vol !== 1) { const g = sfxBus.gain.value; f(); } else f(); } catch (e) { /* ignore */ } }

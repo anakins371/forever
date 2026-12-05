@@ -39,6 +39,9 @@ export class Body {
   }
 }
 
+// Poses are 'anim' or 'anim:frame' (e.g. 'propose:3', 'react:1').
+export function parsePose(p) { const i = p.indexOf(':'); return i < 0 ? { anim: p, n: 0 } : { anim: p.slice(0, i), n: +p.slice(i + 1) || 0 }; }
+
 // Little floating speech bubble (barks) drawn on the canvas above a character.
 export function drawBubble(ctx, x, y, text, a = 1) {
   ctx.save(); ctx.globalAlpha = a; ctx.font = '600 7px "Pixelify Sans", system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

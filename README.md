@@ -1,13 +1,14 @@
 # Forever Together 💗
 
-RPG de ação em **pixel art** para **celular** (Android, modo horizontal, só toque).
+RPG em **pixel art** para **celular** (Android, modo horizontal, só toque).
 Esta é a **primeira versão jogável (vertical slice)**: o **Capítulo 1 — A Noite do Pedido** completo, com todos os sistemas básicos funcionando.
 
 Gui vai encontrar Fê no mirante do parque para pedir ela em casamento. No meio do pedido, uma gangue, o Véu Negro, aparece e leva Fê.
 
 - HTML5 Canvas + JavaScript puro (módulos ES), **sem dependências** em tempo de execução
-- Visão lateral 2.5D (estilo beat'em up), noite urbana com chuva, luzes dinâmicas, parallax e partículas
-- **Gui e Fê feitos a partir das folhas de arte originais** (`tools/art-src/`). Capangas, Vigia e moradores são variações geradas dessa mesma arte (cores, capuz, boné, gorro, máscara, barba, óculos)
+- Exploração em visão lateral 2.5D, noite urbana com chuva, luzes dinâmicas, parallax e partículas
+- **Batalhas por turnos** em uma tela separada: você escolhe a ação e, no turno do inimigo, desvia dos golpes com um coração dentro da arena
+- **Personagens feitos a partir das folhas de arte originais** (`tools/art-src/`): Gui (parado, andando, pedido de joelhos), Fê (parada, andando, reação ao pedido), capangas mascarados e a cena da captura. Vigia e moradores ainda são variações geradas da arte antiga e serão trocados quando a nova arte ficar pronta
 - Música e efeitos **sintetizados em tempo real** (WebAudio), sem arquivos de áudio
 - Funciona offline como PWA e vira app nativo com **Capacitor**
 
@@ -18,13 +19,19 @@ python3 -m http.server 8080      # ou: npm start
 # abra http://localhost:8080 (no celular: use o IP do computador na mesma rede)
 ```
 
-Teclado (só para testar no computador): **WASD/setas** movem · **J** ataque · **K/Espaço** esquiva · **L** habilidade · **E** interagir · **I/Tab** menu · **Esc** pausa.
+Teclado (só para testar no computador): **WASD/setas** movem (e movem o coração na batalha) · **E/Enter/Espaço** interagir e avançar texto · **I/Tab** menu · **Esc/P** pausa.
 
 ## Controles (celular)
 
+**Exploração** (não existe combate livre: Gui não ataca ninguém andando pelo mapa)
 - **Joystick virtual** à esquerda: arrastar pouco faz Gui andar, arrastar até a borda faz correr
-- À direita, quatro botões: **ATAQUE** (combo de 3 golpes), **ESQUIVA** (invulnerável durante o movimento), **HABILIDADE** (investida, gasta 35 de energia) e **INTERAGIR**, cujo texto muda conforme o contexto: CONVERSAR, INVESTIGAR, ABRIR ou PEGAR
-- Tamanho e transparência dos botões, sensibilidade, vibração e auto target ficam em Configurações › Controles. Lá também dá para **arrastar os botões** para outra posição (PERSONALIZAR)
+- À direita, só o botão **INTERAGIR**, cujo texto muda conforme o contexto: CONVERSAR, INVESTIGAR, ABRIR ou PEGAR
+- **MENU** e pausa no topo
+
+**Batalha** (os controles da exploração somem e ficam desligados)
+- Botões **LUTAR · AGIR · ITEM · FUGIR**
+- No turno do inimigo, **arraste o dedo em qualquer lugar da tela** para mover o coração. Em Configurações › Controles › CORAÇÃO NA BATALHA dá para trocar por um joystick
+- Tamanho e transparência dos botões, sensibilidade, vibração e posição dos botões (PERSONALIZAR) ficam em Configurações › Controles
 
 ## Sistemas
 
@@ -33,9 +40,13 @@ Teclado (só para testar no computador): **WASD/setas** movem · **J** ataque ·
 | Menu principal | Arte da tela-título com chuva, pétalas e luz animadas. CONTINUAR carrega o save mais recente (se não houver save, aparece "NENHUM SAVE ENCONTRADO"). NOVO JOGO pede confirmação antes de apagar um save. CARREGAR mostra os 3 saves com capítulo, nível, tempo de jogo e data. SAIR |
 | Configurações | Gráficos (qualidade, 30/60 FPS, partículas, sombras), áudio (música, efeitos, diálogos), controles e gameplay (texto rápido, velocidade dos diálogos, dificuldade). Tudo é salvo automaticamente |
 | Save | 3 slots no aparelho, com checksum e cópia de segurança. Salva sozinho no início do capítulo, ao concluir missões, em cutscenes importantes, ao entrar em área nova e ao vencer o chefe. Também salva quando o app vai para segundo plano |
-| Personagem | Nível 1, HP 100, Energia 100, XP 0/100, Power 10. Subir de nível dá +20 HP, +3 de dano e +10 de Power, com animação. Power Level = nível × 10 + equipamento |
-| Combate | Combo, esquiva, investida, knockdown, números de dano, hitstop e vibração. Capangas avisam o golpe com um **!** vermelho e só alguns atacam ao mesmo tempo. Morreu? TENTAR NOVAMENTE recomeça a luta |
-| Mini-chefe Vigia | Barra de HP, combo, soco pesado e investida (com aviso no chão), empurrão contra quem só aperta ataque, e segunda fase com onda de choque |
+| Personagem | Nível 1, HP 100, XP 0/100, Power 10. Subir de nível dá +20 HP, +3 de dano e +10 de Power, com animação. Power Level = nível × 10 + equipamento |
+| Encontros | Lutas só começam por evento: os inimigos veem Gui (**!**), andam até ele e bloqueiam o caminho. O controle trava, a tela faz a transição e abre a batalha. Salva antes de cada luta e depois da vitória |
+| Batalha por turnos | **LUTAR**: barra de precisão. Toque no centro: PERFEITO (100%), BOM (75%), FRACO (40%) ou ERROU. **AGIR**: opções próprias de cada inimigo (capanga: PROVOCAR, INTIMIDAR, CONVERSAR; Vigia: OBSERVAR, PROVOCAR, ANALISAR) que mudam o próximo ataque, mostram dicas ou abrem a guarda. **ITEM**: consumíveis de cura (usar um gasta o turno). **FUGIR**: chance contra capangas comuns. Contra o Vigia e na primeira luta não dá para fugir |
+| Turno do inimigo | Arena com coração (hitbox menor que o desenho, invulnerável por 0,5 s depois de um golpe). Ataques sempre avisados antes: socos laterais, chuva de pedras, linhas marcadas, investidas e garrafas que estouram em cacos. Nada nasce em cima do coração |
+| Mini-chefe Vigia | Fala durante a luta. Com metade do HP entra na **FASE 2**, avisada na tela: fundo vermelho, música nova, padrões novos (combo, onda, fúria) e mais rápidos |
+| Vitória e derrota | Vitória mostra XP, moedas, itens e LEVEL UP, e volta ao mapa. Derrota quebra o coração, mostra **GAME OVER** e **TENTAR NOVAMENTE** recomeça a mesma luta, sem mexer no save |
+| Primeira luta | Ensina o sistema dentro da própria batalha, com dicas curtas em cada fase |
 | Inventário | ARMAS, CONSUMÍVEIS, ITENS DE MISSÃO, OUTROS (Bandagem, Chave Enferrujada, Fotografia, Luvas de Couro...) |
 | Missões | "MISSÃO ATUAL" no HUD. Ao terminar, aparece "MISSÃO CONCLUÍDA" com a recompensa |
 | Investigação | Liberada pela primeira pista. Ficha da PISTA #01 com localização, descrição, símbolo e possível conexão. Os campos são preenchidos conforme a história avança. Dá para virar a foto e examinar o símbolo |
@@ -43,7 +54,7 @@ Teclado (só para testar no computador): **WASD/setas** movem · **J** ataque ·
 
 ## Capítulo 1 — fluxo
 
-Menu → Novo jogo → introdução → explorar a rua e o parque (moradores com falas opcionais) → encontrar Fê no mirante → pedido de casamento → sequestro → primeira luta (tutorial) → missão **UMA PRIMEIRA PISTA**: investigar o local, achar a fotografia, examinar o símbolo, falar com Seu Arnaldo e abrir o portão de serviço (+100 XP, +50 moedas) → beco → mini-chefe **Vigia** → bilhete com a próxima pista → cena final → **CAPÍTULO 1 CONCLUÍDO** (+250 XP, +100 moedas, nova pista desbloqueada) → CONTINUA... → menu.
+Menu → Novo jogo → introdução → explorar a rua e o parque (moradores com falas opcionais) → encontrar Fê no mirante → pedido de casamento → sequestro → primeira batalha (ensina o sistema) → missão **UMA PRIMEIRA PISTA**: investigar o local, achar a fotografia, examinar o símbolo, falar com Seu Arnaldo e abrir o portão de serviço (+100 XP, +50 moedas) → beco → mini-chefe **Vigia** → bilhete com a próxima pista → cena final → **CAPÍTULO 1 CONCLUÍDO** (+250 XP, +100 moedas, nova pista desbloqueada) → CONTINUA... → menu.
 
 ## Estrutura
 
@@ -56,9 +67,10 @@ src/
   core/                   game, state, input, camera, audio, save, settings, util
   art/                    sprites (atlas), scenery (cenário em camadas), props
   world/                  stage (mundo lateral), lighting (luz/chuva), fx (partículas)
-  entities/               player, enemy (capangas), boss (Vigia), npc
-  systems/                combat, progression, inventory, quests, investigation, dialogue, cutscene, flow
-  story/chapter1.js       roteiro, cenas, lutas e interações do capítulo 1
+  entities/               player (exploração), npc (moradores e inimigos no mapa)
+  battle/                 battle (BattleManager e estados), ui (tela de batalha), arena (arena, coração, projéteis), patterns (padrões de ataque), enemies (capanga e Vigia)
+  systems/                progression, inventory, quests, investigation, dialogue, cutscene, flow
+  story/chapter1.js       roteiro, cenas, encontros e interações do capítulo 1
   data/                   itens, missões, pistas, chars.js (molduras do atlas)
   ui/                     hud, menus, ícones, toasts
 tools/

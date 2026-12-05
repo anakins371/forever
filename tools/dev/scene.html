@@ -20,7 +20,7 @@ window.shot=(x,t=3)=>{ camera.cine=null; camera.snap(x); game.time=t; ctx.setTra
   S.update(0.016); S.render(ctx);
   drawChar(ctx,'gui','front',0,x-camera.rx,205-camera.ry,{});
   drawChar(ctx,'fe','front',0,x+30-camera.rx,200-camera.ry,{});
-  drawChar(ctx,'thug_a','stance',0,x+70-camera.rx,215-camera.ry,{facing:-1});
+  drawChar(ctx,'thug','front',0,x+70-camera.rx,215-camera.ry,{facing:-1});
   drawChar(ctx,'vigia','stance',0,x-70-camera.rx,190-camera.ry,{});
   for(let i=0;i<20;i++) weather.update(0.016);
   lighting.render(ctx,camera.rx,camera.ry,S.allLights()); weather.render(ctx); lighting.vignette(ctx); return true; };

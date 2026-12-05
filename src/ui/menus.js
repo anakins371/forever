@@ -12,7 +12,7 @@ import { esc, makeCanvas, rand } from '../core/util.js';
 import { ITEMS, CATS } from '../data/items.js';
 import { QUESTS } from '../data/quests.js';
 import { CLUES } from '../data/clues.js';
-import { maxHp, maxEnergy, xpToNext, power, baseDamage, weapon } from '../systems/progression.js';
+import { maxHp, xpToNext, power, baseDamage, weapon } from '../systems/progression.js';
 import { useItem, equip } from '../systems/inventory.js';
 import { qstate, progress, isActive } from '../systems/quests.js';
 import { unlocked as invUnlocked, clueList, fieldVisible } from '../systems/investigation.js';
@@ -160,7 +160,7 @@ export function showSettings(tab = 'g') {
   const body = () => {
     if (cur === 'g') return seg('quality', [['BAIXA', 'BAIXA'], ['MEDIA', 'MÉDIA'], ['ALTA', 'ALTA']], 'QUALIDADE') + seg('fps', [[30, '30'], [60, '60']], 'FPS') + tog('particles', 'PARTÍCULAS') + tog('shadows', 'SOMBRAS');
     if (cur === 'a') return sld('music', 'MÚSICA', 0, 1, 0.05) + sld('sfx', 'EFEITOS', 0, 1, 0.05) + sld('voice', 'DIÁLOGOS', 0, 1, 0.05);
-    if (cur === 'c') return sld('sensitivity', 'SENSIBILIDADE', 0.6, 1.6, 0.1, (v) => (+v).toFixed(1) + 'x') + sld('btnScale', 'TAMANHO DOS BOTÕES', 0.7, 1.4, 0.05) + sld('ctlOpacity', 'TRANSPARÊNCIA DOS BOTÕES', 0.25, 1, 0.05) + tog('vibration', 'VIBRAÇÃO') + tog('autoTarget', 'AUTO TARGET') +
+    if (cur === 'c') return sld('sensitivity', 'SENSIBILIDADE', 0.6, 1.6, 0.1, (v) => (+v).toFixed(1) + 'x') + sld('btnScale', 'TAMANHO DOS BOTÕES', 0.7, 1.4, 0.05) + sld('ctlOpacity', 'TRANSPARÊNCIA DOS BOTÕES', 0.25, 1, 0.05) + tog('vibration', 'VIBRAÇÃO') + seg('heartControl', [['ARRASTAR', 'ARRASTAR'], ['JOYSTICK', 'JOYSTICK']], 'CORAÇÃO NA BATALHA') +
       `<div class="opt"><div class="ol">LAYOUT</div><div class="seg"><button class="sb" data-act="edit">PERSONALIZAR</button><button class="sb" data-act="reset">PADRÃO</button></div></div>`;
     return tog('fastText', 'TEXTO RÁPIDO') + seg('textSpeed', [[0.7, 'LENTA'], [1, 'NORMAL'], [1.5, 'RÁPIDA']], 'VELOCIDADE DOS DIÁLOGOS') + seg('difficulty', [['FACIL', 'FÁCIL'], ['NORMAL', 'NORMAL'], ['DIFICIL', 'DIFÍCIL']], 'DIFICULDADE') + seg('screenShake', [[1, 'ON'], [0, 'OFF']], 'TREMOR DE TELA');
   };
@@ -194,24 +194,28 @@ function editLayout(settingsEl) {
 // ================================================================ PAUSE
 export function showPause() {
   if (!game.state.push(S.PAUSED)) return; showControls(false); game.paused = true;
+  const inBattle = game.state.base === S.BATTLE;
   const el = screen('pause');
   el.innerHTML = `<div class="pbox panel"><div class="pt">PAUSADO</div>
     <button class="btn primary" data-a="resume">CONTINUAR</button>
-    <button class="btn" data-a="menu">PERSONAGEM / INVENTÁRIO</button>
+    ${inBattle ? '' : '<button class="btn" data-a="menu">PERSONAGEM / INVENTÁRIO</button>'}
     <button class="btn" data-a="settings">CONFIGURAÇÕES</button>
-    <button class="btn" data-a="save">SALVAR JOGO</button>
-    <button class="btn danger" data-a="quit">MENU PRINCIPAL</button>
+    ${inBattle ? '' : '<button class="btn" data-a="save">SALVAR JOGO</button>'}
+    <button class="btn danger" data-a="quit">${inBattle ? 'SAIR' : 'MENU PRINCIPAL'}</button>
     <div class="pinfo">SAVE ${game.slot} · ${fmtTime(game.data.stats.playtime)}</div></div>`;
-  const close = () => { closeScreen(el); game.state.pop(S.PAUSED); game.paused = false; if (game.state.playerControl) showControls(true); };
+  const close = () => { closeScreen(el); game.state.pop(S.PAUSED); game.paused = false; if (game.state.playerControl) showControls(true); events.emit('unpaused'); };
   tap(el.querySelector('[data-a=resume]'), () => { sfx('back'); close(); });
-  tap(el.querySelector('[data-a=menu]'), () => { sfx('click'); close(); showGameMenu(); });
+  const menuB = el.querySelector('[data-a=menu]'); if (menuB) tap(menuB, () => { sfx('click'); close(); showGameMenu(); });
   tap(el.querySelector('[data-a=settings]'), () => { sfx('click'); showSettings(); });
-  tap(el.querySelector('[data-a=save]'), () => {
-    if (game.state.base !== S.EXPLORATION || game.state.stack.length > 1) { sfx('denied'); toast('Não é possível salvar durante um combate'); return; }
+  const saveB = el.querySelector('[data-a=save]'); if (saveB) tap(saveB, () => {
+    if (game.state.base !== S.EXPLORATION || game.state.stack.length > 1) { sfx('denied'); toast('Não é possível salvar agora'); return; }
     autosave('manual', true) ? toast('JOGO SALVO · SAVE ' + game.slot, 'green') : toast('Falha ao salvar', 'red');
   });
   tap(el.querySelector('[data-a=quit]'), async () => {
-    if (await confirmBox('VOLTAR AO MENU?', 'Seu progresso será salvo no último ponto seguro.', 'MENU PRINCIPAL', 'CANCELAR')) { closeScreen(el); game.paused = false; quitToTitle(); }
+    const ok = inBattle
+      ? await confirmBox('SAIR PARA O MENU?', 'O progresso desde o último autosave será perdido.', 'SAIR', 'CANCELAR', true)
+      : await confirmBox('VOLTAR AO MENU?', 'Seu progresso será salvo no último ponto seguro.', 'MENU PRINCIPAL', 'CANCELAR');
+    if (ok) { closeScreen(el); game.state.pop(S.PAUSED); game.paused = false; quitToTitle(inBattle); }
   });
 }
 
@@ -234,7 +238,7 @@ export function showGameMenu(tab = 'char', opt = {}) {
       return `<div class="char"><div class="cpor"><img src="${portraitURL('gui') || ''}" alt=""><div class="cname">GUI</div><div class="cpow">POWER LEVEL<b>${power()}</b></div></div>
         <div class="cstats"><div class="crow"><span>NÍVEL</span><b>${P.level}</b></div>
           <div class="crow col"><span>XP <em>${P.xp} / ${xpToNext(P.level)}</em></span><div class="bar xp big"><i style="transform:scaleX(${P.xp / xpToNext(P.level)})"></i></div></div>
-          <div class="crow"><span>HP</span><b>${Math.round(game.player?.hp ?? P.hp)} / ${maxHp()}</b></div><div class="crow"><span>ENERGIA</span><b>${Math.round(game.player?.energy ?? P.energy)} / ${maxEnergy()}</b></div>
+          <div class="crow"><span>HP</span><b>${Math.round(game.player?.hp ?? P.hp)} / ${maxHp()}</b></div>
           <div class="crow"><span>DANO</span><b>${baseDamage()}</b></div><div class="crow"><span>ARMA</span><b>${w ? esc(w.name) : '—'}</b></div>
           <div class="crow"><span>MOEDAS</span><b class="gold">${d.money}</b></div><div class="crow"><span>TEMPO DE JOGO</span><b>${fmtTime(d.stats.playtime)}</b></div>
           <div class="cnote">Power Level = Nível × 10 + equipamentos</div></div></div>`;
@@ -317,7 +321,7 @@ function clueImageURL(id, back) {
 // ================================================================ DEATH
 export function showDeath() {
   if (!game.state.push(S.DEAD)) return; showControls(false);
-  const el = screen('death'); el.innerHTML = `<div class="dt">VOCÊ CAIU</div><div class="ds">Fê ainda precisa de você.</div><div class="row"><button class="btn primary" data-r>TENTAR NOVAMENTE</button><button class="btn" data-m>MENU PRINCIPAL</button></div>`;
+  const el = screen('death'); el.innerHTML = `<div class="dt">GAME OVER</div><div class="ds">Fê ainda precisa de você.</div><div class="row"><button class="btn primary" data-r>TENTAR NOVAMENTE</button><button class="btn" data-m>MENU PRINCIPAL</button></div>`;
   sfx('heartbeat');
   tap(el.querySelector('[data-r]'), () => { sfx('click'); closeScreen(el); game.state.pop(S.DEAD); retryCheckpoint(); });
   tap(el.querySelector('[data-m]'), () => { sfx('back'); closeScreen(el); game.state.pop(S.DEAD); quitToTitle(true); });
