@@ -31,7 +31,7 @@ export function loadGame(slot) {
   game.slot = slot; game.data = d; enterGame();
 }
 function enterGame() {
-  battle.abort(); closeAllScreens(); closeDialogue(); fx.clear(); cs.actors.clear();
+  battle.abort(); closeAllScreens(); closeDialogue(); fx.clear(); cs.actors.clear(); game.npcTalk = false;
   game.stage = new Stage(); game.checkpoint = null; game.timeScale = 1; game.hitstop = 0; game.paused = false;
   const d = game.data;
   game.player = game.stage.add(new Player(d.location.x ?? 80, d.location.y ?? 205));

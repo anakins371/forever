@@ -100,7 +100,7 @@ export class Player extends Body {
       else { a = p.anim; n = p.n; }
     } else if (this.cine && this.cineTarget) { a = this.anim === 'run' ? 'run' : 'walk'; n = this.frameAt(a === 'run' ? 10 : 7); }
     else if (!this.cine && this.state === 'move') { a = this.running ? 'run' : 'walk'; n = this.frameAt(this.running ? 12 : 7); }
-    else if (this.cine && game.speaking === 'gui') { a = 'talk'; n = [0, 1, 2, 3, 4, 3, 2, 1][Math.floor(game.time * 5) % 8]; }
+    else if (game.npcTalk) { a = 'talk'; n = [0, 1, 2, 3, 4, 3, 2, 1][Math.floor(game.time * 5) % 8]; }
     else { a = 'idle'; n = Math.floor(game.time * 1.6) % 2; } // breathing
     this.drawSprite(ctx, cx, cy, a, n, o);
   }

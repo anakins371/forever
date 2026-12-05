@@ -76,8 +76,7 @@ function typeText(el, text, pitch) {
 
 export async function say(sp, text, mood = '') {
   openDialogue(); const el = render(sp, mood, false);
-  game.speaking = sp; // characters gesture while their line is being typed
-  try { await typeText(el, text, SPEAKERS[sp]?.pitch || 0); } finally { game.speaking = null; }
+  await typeText(el, text, SPEAKERS[sp]?.pitch || 0);
   if (window.__csSkip?.()) return;
   await new Promise((r) => (advanceRes = r));
 }
@@ -97,4 +96,9 @@ export async function choose(options, sp = 'gui') {
   });
 }
 // convenience for NPC talks: run an async conversation inside DIALOGUE state
-export async function talk(fn) { if (open && !game.state.has(S.CUTSCENE)) return; try { openDialogue(); await fn(); } catch (e) { console.error(e); } finally { closeDialogue(); } }
+// Gui gestures (talk animation) for the whole conversation, only when talking to an NPC outside cutscenes
+export async function talk(fn) {
+  if (open && !game.state.has(S.CUTSCENE)) return;
+  const npcChat = !game.state.has(S.CUTSCENE); if (npcChat) game.npcTalk = true;
+  try { openDialogue(); await fn(); } catch (e) { console.error(e); } finally { closeDialogue(); if (npcChat) game.npcTalk = false; }
+}
