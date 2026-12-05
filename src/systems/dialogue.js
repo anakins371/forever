@@ -24,10 +24,16 @@ export const SPEAKERS = {
 };
 
 let root, box, typing = null, advanceRes = null, open = false;
+// mood → drawn portrait (falls back to the speaker's normal portrait)
+const MOODS = {
+  gui: { serio: 'gui_serio', happy: 'gui_feliz', love: 'gui_feliz', angry: 'gui_bravo', sad: 'gui_triste' },
+  fe: { love: 'fe_feliz', happy: 'fe_feliz' },
+  vigia: { angry: 'vigia_raiva' },
+};
 function portraitURL(sp, mood) {
   const S2 = SPEAKERS[sp]; if (!S2) return null;
-  if (sp === 'fe' && (mood === 'love' || mood === 'happy')) return spritePortrait('fe_feliz') || spritePortrait('fe');
-  return spritePortrait(mood === 'serio' && sp === 'gui' ? 'gui_serio' : S2.por);
+  const m = MOODS[sp]?.[mood];
+  return (m && spritePortrait(m)) || spritePortrait(S2.por);
 }
 function ensure() {
   if (root) return; root = document.getElementById('dialogue');
@@ -70,7 +76,8 @@ function typeText(el, text, pitch) {
 
 export async function say(sp, text, mood = '') {
   openDialogue(); const el = render(sp, mood, false);
-  await typeText(el, text, SPEAKERS[sp]?.pitch || 0);
+  game.speaking = sp; // characters gesture while their line is being typed
+  try { await typeText(el, text, SPEAKERS[sp]?.pitch || 0); } finally { game.speaking = null; }
   if (window.__csSkip?.()) return;
   await new Promise((r) => (advanceRes = r));
 }

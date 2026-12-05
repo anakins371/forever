@@ -206,17 +206,17 @@ async function kidnapping(c) {
   // the gang climbs out (masked, all in black)
   const g1 = thug('g1', 2160, 210), g2 = thug('g2', 2150, 222);
   const t1 = thug('t1', 2140, 212), t2 = thug('t2', 2140, 224), t3 = thug('t3', 2135, 200), t4 = thug('t4', 2130, 218);
-  const vig = new NPC('vigiaC', 'vigia', 2150, 206, { idle: 'stance', facing: 1 }); cs.add(vig);
+  const vig = new NPC('vigiaC', 'vigia', 2150, 206, { idle: 'guard', facing: 1 }); cs.add(vig);
   c.cam(FE_X - 40, 2);
   await Promise.all([c.move(t1, { x: FE_X - 90, y: 194 }, 80), c.move(t2, { x: FE_X - 80, y: 218 }, 80), c.move(t3, { x: FE_X + 70, y: 190 }, 95), c.move(t4, { x: FE_X + 64, y: 214 }, 95), c.move(vig, { x: FE_X - 50, y: 202 }, 60)]);
   t3.facing = t4.facing = -1; c.pose(fe, null);
   await say('capanga', 'Olha só... que momento bonito.');
-  await say('gui', 'Quem são vocês?!', 'serio');
+  c.pose('gui', 'scared'); await say('gui', 'Quem são vocês?!', 'angry');
   await say('vigia', 'Ninguém que você vá lembrar.');
   await say('vigia', 'Peguem a garota.');
   // Gui tries to stop them
-  await c.move('gui', { x: FE_X - 30, y: 200 }, 90);
-  c.sfx('swingHeavy'); vig.pose = 'impact'; await c.wait(0.12); c.flash('#fff', 0.7); c.sfx('hitHeavy'); c.shake(4, 0.35);
+  c.pose('gui', null); await c.move('gui', { x: FE_X - 30, y: 200 }, 90);
+  c.sfx('swingHeavy'); vig.pose = 'punch:1'; await c.wait(0.12); c.flash('#fff', 0.7); c.sfx('hitHeavy'); c.shake(4, 0.35);
   game.player.flash = 1; c.pose('gui', 'down'); await c.wait(0.5); vig.pose = null;
   await say('fe', 'GUI!!!');
   await Promise.all([c.move(g1, { x: fe.x - 12, y: fe.y + 4 }, 110), c.move(g2, { x: fe.x + 12, y: fe.y + 6 }, 110)]);
@@ -238,7 +238,7 @@ async function kidnapping(c) {
   removeTownsfolk();
   c.cam(FE_X - 30, 3); await c.wait(0.6);
   c.pose('gui', 'kneel'); await c.wait(0.5); c.pose('gui', null);
-  await say('gui', 'FÊ!!!', 'serio');
+  await say('gui', 'FÊ!!!', 'sad');
   t1.facing = t2.facing = 1;
 }
 
@@ -283,7 +283,7 @@ function afterFight1(actors) {
     await Promise.all(actors.map((a, i) => c.move(a, { x: 1880 - i * 20, y: a.y }, 120)));
     for (const a of actors) a.remove = true;
     c.music('sad', 1.5); await c.wait(0.8);
-    await say('gui', 'Fê...', 'serio');
+    await say('gui', 'Fê...', 'sad');
     await say('gui', 'Eles foram pelo caminho do parque. Uma van, sem placa.');
     await say('gui', 'Calma. Pensa. Tem que ter alguma coisa aqui.', 'serio');
   }).then(() => {
@@ -346,7 +346,7 @@ function spawnArnaldo(arrive) {
       c.cam(2080, 2.5);
       a.say('Ei! Rapaz!'); await c.wait(0.4); await a.moveTo(2040, 204, 40); a.facing = 1;
       await say('arnaldo', 'Ouvi a gritaria lá da guarita. Você tá bem? Tá sangrando, menino.');
-      await say('gui', 'Levaram ela, Seu Arnaldo. Levaram a Fê.', 'serio');
+      await say('gui', 'Levaram ela, Seu Arnaldo. Levaram a Fê.', 'sad');
       await say('arnaldo', 'Meu Deus... Vem cá, me conta o que você viu.');
     }).then(() => hud.hint('Converse com <b>Seu Arnaldo</b>.', 4));
   }
@@ -408,7 +408,7 @@ function alleyFight() {
     const a = thug('a1', 2870, 182, -1), b = thug('a2', 2965, 214, -1); c.sfx('door');
     c.cam(2790, 2.5); await Promise.all([a.moveTo(2850, 196, 60), b.moveTo(2930, 212, 60)]);
     await say('capanga2', 'Ih, olha aí. O namoradinho veio buscar ela.');
-    await say('gui', 'Saiam da frente.', 'serio');
+    await say('gui', 'Saiam da frente.', 'angry');
   }).then(() => runAlley());
 }
 function runAlley() {
@@ -426,17 +426,17 @@ function runAlley() {
 }
 function bossIntro() {
   cs.play(async (c) => {
-    const v = new NPC('vigiaB', 'vigia', 3220, 200, { idle: 'stance', facing: -1, enemy: true }); cs.add(v);
+    const v = new NPC('vigiaB', 'vigia', 3220, 200, { idle: 'guard', facing: -1, enemy: true }); cs.add(v);
     c.cam(3150, 2.2); await c.move('gui', { x: 3060, y: 204 }, 60); c.face('gui', 1);
     progress('vigia', 'galpao');
     await say('vigia', 'Teimoso. Devia ter ficado no chão.');
-    await say('gui', 'Cadê ela?!', 'serio');
-    await say('vigia', 'Longe daqui. E você... fica.');
+    await say('gui', 'Cadê ela?!', 'angry');
+    await say('vigia', 'Longe daqui. E você... fica.', 'angry');
     await c.bossCard('VIGIA', 'Braço direito do Véu Negro');
   }).then(() => runBoss());
 }
 function runBoss() {
-  const v = stage.find('vigiaB') || cs.add(new NPC('vigiaB', 'vigia', 3200, 204, { idle: 'stance', facing: -1, enemy: true }));
+  const v = stage.find('vigiaB') || cs.add(new NPC('vigiaB', 'vigia', 3200, 204, { idle: 'guard', facing: -1, enemy: true }));
   encounter([v], { id: 'boss', enemies: ['vigia'], music: 'boss', canFlee: false, intro: '* O VIGIA bloqueia a porta do Galpão 9.', noFlee: '* Você não pode fugir!' })
     .then((r) => { if (r === 'win') afterBoss(v); });
 }
@@ -445,7 +445,7 @@ function afterBoss(v) {
   const x = v.x || 3150; v.remove = true; cs.actors.delete('vigiaB');
   cs.play(async (c) => {
     c.cam(x, 2); await c.wait(0.6);
-    const d = new NPC('vigiaDown', 'vigia', x, 206, { solid: false }); d.rot = Math.PI / 2; d.pose = 'block'; d.idle = 'block'; d.h = 20; cs.add(d);
+    const d = new NPC('vigiaDown', 'vigia', x, 206, { solid: false }); d.pose = 'defeated'; d.idle = 'defeated'; d.h = 40; cs.add(d);
     await say('vigia', 'Heh... tarde demais, garoto...');
     await say('vigia', 'Ela já... tá com o Chefe.');
     d.remove = true;
@@ -467,7 +467,7 @@ function finale() {
     await c.fade(true, 1.2); stopMusic(0.5);
     const p = P(); const keep = { x: p.x, y: p.y }; p.alpha = 0;
     lighting.set(0.97, '#010003', true); lighting.blackout = true; weather.set(0.15, 0.2); setRain(0.15);
-    const fe = new NPC('feShadow', 'fe', 3292, 214, { idle: 'front', solid: false }); fe.tintA = 0; cs.add(fe);
+    const fe = new NPC('feShadow', 'fe', 3292, 214, { idle: 'side', solid: false }); fe.tintA = 0; cs.add(fe);
     const bulb = { x: 3292, y: 150, r: 38, col: '#ffcf90', a: 0.85, keep: true, prio: 9 }; lighting.extra.push(bulb);
     c.camNow(3260); await c.wait(0.6);
     await c.fade(false, 1.6); c.sfx('heartbeat');

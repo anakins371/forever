@@ -95,13 +95,13 @@ export class Player extends Body {
     let a = 'front', n = 0; const o = {};
     if (this.pose) {
       const p = parsePose(this.pose);
-      if (p.anim === 'kneel') { a = 'stance2'; o.sy = 0.84; }
-      else if (p.anim === 'down') { a = 'block'; n = 2; o.rot = -this.facing * Math.PI / 2; o.oy = -4; }
-      else if (p.anim === 'hurt') { a = 'block'; n = 0; }
+      if (p.anim === 'kneel' || p.anim === 'down') a = 'defeated';
+      else if (p.anim === 'hurt') a = 'scared';
       else { a = p.anim; n = p.n; }
     } else if (this.cine && this.cineTarget) { a = this.anim === 'run' ? 'run' : 'walk'; n = this.frameAt(a === 'run' ? 10 : 7); }
     else if (!this.cine && this.state === 'move') { a = this.running ? 'run' : 'walk'; n = this.frameAt(this.running ? 12 : 7); }
-    else if (!this.cine && this.state === 'interact') { a = 'stance2'; o.sy = 0.9; }
+    else if (this.cine && game.speaking === 'gui') { a = 'talk'; n = [0, 1, 2, 3, 4, 3, 2, 1][Math.floor(game.time * 5) % 8]; }
+    else { a = 'idle'; n = Math.floor(game.time * 1.6) % 2; } // breathing
     this.drawSprite(ctx, cx, cy, a, n, o);
   }
   drawOverlay(ctx, cx, cy) {

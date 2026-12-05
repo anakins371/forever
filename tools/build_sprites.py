@@ -24,12 +24,11 @@ PREVIEW = len(sys.argv) > 1 and sys.argv[1] == '--preview'
 # sheet: file, background colour, tolerance, scale (HD pixels per source pixel)
 GUI_H = 100.0      # Gui standing height in HD pixels (2 HD px = 1 game pixel)
 FE_H = 95.0
+VIG = 112 / 909   # the Vigia stands a head taller than Gui
 SHEETS = {
+    # old art kept only to derive the townsfolk (moradores)
     'gui_run': ('gui_parado_correndo.png', (11, 11, 13), 7, GUI_H / 450),
-    'gui_def': ('gui_defendendo.jpg', (11, 11, 13), 7, GUI_H / 450 * 1.1),
-    'gui_atk': ('gui_atacando.jpg', (11, 11, 13), 7, GUI_H / 450 * 1.1),
     'fe_views': ('fe_vistas.jpg', (33, 34, 40), 12, FE_H / 445 * 1.33),
-    'fe_walk': ('fe_andando.jpg', (37, 40, 45), 12, FE_H / 445),
     # second batch of sheets (scale = target height / source height of the standing frame)
     'gui_walk2': ('gui_andando.jpg', (20, 19, 24), 7, 101 / 1020),
     'gui_prop': ('gui_pedido.jpg', (17, 17, 20), 7, 101 / 1021),
@@ -37,7 +36,22 @@ SHEETS = {
     'fe_react': ('fe_reacao.jpg', (35, 37, 42), 10, 93 / 494),
     'thug': ('capanga.jpg', (35, 40, 44), 10, 100 / 896, {'shadow': (22, 27, 31), 'stol': 5}),
     'capture': ('captura.jpg', (36, 40, 46), 10, 100 / 875, {'shadow': (22, 27, 31), 'stol': 5}),
+    # third batch: every sheet scaled from its own standing reference frame
+    'gui_idle': ('gui_parado.jpg', (22, 21, 26), 6, 101 / 997, {'shadow': (15, 14, 20), 'stol': 4}),
+    'gui_run2': ('gui_correndo.jpg', (17, 16, 21), 6, 101 / 997, {'shadow': (11, 10, 15), 'stol': 4}),
+    'gui_talk': ('gui_conversando.jpg', (19, 18, 23), 6, 101 / 997, {'shadow': (13, 12, 17), 'stol': 4}),
+    'gui_scare': ('gui_susto.jpg', (22, 21, 27), 6, 101 / 997, {'shadow': (15, 14, 20), 'stol': 4}),
+    'fe_back2': ('fe_costas.jpg', (37, 39, 44), 8, 93 / 609, {'shadow': (25, 27, 31), 'stol': 5}),
+    'vig_guard': ('vigia_guarda.jpg', (29, 39, 41), 6, VIG, {'shadow': (20, 28, 31), 'stol': 4}),
+    'vig_walk': ('vigia_andando.jpg', (29, 41, 41), 6, VIG, {'shadow': (20, 30, 31), 'stol': 4}),
+    'vig_hit': ('vigia_socando.jpg', (29, 40, 42), 6, VIG, {'shadow': (20, 29, 31), 'stol': 4}),
 }
+# drawn dialogue portraits: file, background, tolerance, names left→right / top→bottom
+PORTRAITS = {
+    'gui': ('gui_retratos.jpg', (33, 47, 50), 6, ['gui', 'gui_feliz', 'gui_bravo', 'gui_triste', 'gui_serio']),
+    'vigia': ('vigia_retratos.jpg', (29, 43, 43), 6, ['vigia', 'vigia_raiva']),
+}
+PORTRAIT_H = 62
 
 
 def cut_sheet(name):
@@ -65,13 +79,13 @@ def cut_sheet(name):
         m = lab2[sl] == i + 1
         if h > 120 and m.sum() > 4000:
             figs.append((sl[1].start, sl[0].start, sl[1].stop, sl[0].stop, i + 1))
-    figs.sort()
+    figs.sort(key=(lambda b: (b[1] // 400, b[0])) if 'rows' in opt else None)  # portrait sheets: rows, then left to right
     out = []
     for x0, y0, x1, y1, li in figs:
         m = lab2[y0:y1, x0:x1] == li
         m = ndimage.binary_fill_holes(ndimage.binary_closing(m, iterations=4, border_value=0)) & ndimage.binary_dilation(m, iterations=3)
         rgb = a[y0:y1, x0:x1].copy()
-        if 'shadow' not in opt:
+        if 'shadow' not in opt and 'noshadow' not in opt:
             m = drop_shadow(rgb, m, name)
         out.append(downscale(rgb, m, scale))
     return out
@@ -152,16 +166,39 @@ def anchor(f, mode='head'):
 
 # ---------------------------------------------------------------- base frames
 def base_frames():
-    run = cut_sheet('gui_run'); de = cut_sheet('gui_def'); at = cut_sheet('gui_atk')
-    fv = cut_sheet('fe_views')
+    """Returns (gui, fe, vigia, legacy). legacy holds the old Gui/Fê art, used only to derive townsfolk."""
+    run = cut_sheet('gui_run'); fv = cut_sheet('fe_views')
     gw = cut_sheet('gui_walk2'); gp = cut_sheet('gui_prop'); fw = cut_sheet('fe_walk2'); fr = cut_sheet('fe_react')
+    gi = cut_sheet('gui_idle'); gr = cut_sheet('gui_run2'); gt = cut_sheet('gui_talk'); gs = cut_sheet('gui_scare')
+    fb = cut_sheet('fe_back2')
+    vg = cut_sheet('vig_guard'); vw = cut_sheet('vig_walk'); vh = cut_sheet('vig_hit')
     gui = {
-        'front': [gw[0]], 'walk': gw[1:5], 'run': run[1:5], 'guard': [at[0]], 'stance': [at[4]],
-        'jab': [at[1]], 'cross': [at[2]], 'impact': [at[3]], 'block': [de[1], de[2], de[3]], 'stance2': [de[4]],
+        # (the third idle frame has a cut-out gap in the trousers, so the breathing loop uses two)
+        'front': [gi[0]], 'idle': gi[:2], 'walk': gw[1:5], 'run': gr[1:5], 'talk': gt[:5],
+        'scared': [gs[0]], 'defeated': [gs[1]],
         'propose': gp[:5],  # 0 standing with the ring box, 1-4 kneeling (closed, opening, open, smiling)
     }
-    fe = {'front': [fv[0]], 'side': [fw[0]], 'back': [fv[2]], 'walk': fw[1:5], 'react': fr[:5]}
-    return gui, fe
+    fe = {'side': [fw[0]], 'back': [fb[0]], 'walk': fw[1:5], 'react': fr[:5]}
+    vigia = {'guard': vg[:4], 'walk': vw[1:5], 'punch': vh[:2], 'hurt': [vh[2]], 'fury': [vh[3]], 'defeated': [vw[0]]}
+    legacy = {'gui': {'front': [gw[0]], 'run': run[1:5]}, 'fe_front': fv[0]}
+    return gui, fe, vigia, legacy
+
+
+def drawn_portraits():
+    out = {}
+    for key, (f, bg, tol, names) in PORTRAITS.items():
+        SHEETS['_p'] = (f, bg, tol, 1, {'noshadow': True, 'rows': True})
+        figs = cut_sheet('_p')
+        assert len(figs) == len(names), (f, len(figs))
+        for name, fig in zip(names, figs):
+            h, w = fig.shape[:2]
+            k = PORTRAIT_H / h
+            im = Image.fromarray(fig, 'RGBA')
+            small = np.array(im.resize((max(1, round(w * k)), PORTRAIT_H), Image.BOX))
+            small[..., 3] = np.where(small[..., 3] > 127, 255, 0)
+            out[name] = small
+        del SHEETS['_p']
+    return out
 
 
 def gang_frames():
@@ -447,11 +484,7 @@ def make_female(fe_front, spec):
     return {'front': [trim(f)]}
 
 
-COMBAT = ['front', 'run', 'guard', 'stance', 'jab', 'cross', 'impact', 'block', 'stance2']
 MALE = {
-    # gang lieutenant (the masked gang itself comes from capanga.jpg)
-    'vigia': dict(anims=COMBAT, skin='tan', clothes=((14, 8, 6), (78, 48, 32), (140, 96, 66)), shoes=((20, 18, 18), (60, 56, 56), (100, 96, 96)),
-                  acc=[('beanie', (16, 16, 20), (150, 30, 40)), ('beard', (34, 24, 20))], scale=(1.18, 1.2)),
     # townsfolk (standing)
     'idoso': dict(anims=['front'], skin='light', hair=((60, 60, 66), (150, 150, 158), (214, 214, 220)), clothes=((22, 16, 10), (110, 88, 60), (170, 146, 110)), acc=[('glasses',)], scale=(1.0, 0.95)),
     'vendedor': dict(anims=['front'], skin='brown', clothes=((10, 18, 30), (40, 70, 110), (90, 130, 170)), acc=[('cap', (170, 40, 44)), ('beard', (30, 22, 18))]),
@@ -465,15 +498,14 @@ FEMALE = {
 }
 
 
-def build_cast(gui, fe, thug=None, capture=None):
-    cast = {'gui': gui, 'fe': fe}
+def build_cast(gui, fe, vigia, legacy, thug=None, capture=None):
+    cast = {'gui': gui, 'fe': fe, 'vigia': vigia}
     if thug: cast['thug'] = thug
     if capture: cast['captura'] = capture
-    base = {k: v for k, v in gui.items() if k in COMBAT}
     for k, spec in MALE.items():
-        cast[k] = make_male(base, spec, spec['anims'])
+        cast[k] = make_male(legacy['gui'], spec, spec['anims'])
     for k, spec in FEMALE.items():
-        cast[k] = make_female(fe['front'][0], spec)
+        cast[k] = make_female(legacy['fe_front'], spec)
     return cast
 
 
@@ -507,7 +539,7 @@ def pack(items, width=1024):
     return atlas, pos
 
 
-def build_atlas(cast):
+def build_atlas(cast, drawn):
     items, meta = [], {}
     for cid, anims in cast.items():
         for anim, frames in anims.items():
@@ -517,8 +549,9 @@ def build_atlas(cast):
     for cid, anims in cast.items():
         if 'front' in anims:
             ports[cid] = portrait(anims['front'][0])
+    ports['fe'] = portrait(cast['fe']['side'][0])
     ports['fe_feliz'] = portrait(cast['fe']['react'][3])
-    ports['gui_serio'] = portrait(cast['gui']['guard'][0])
+    ports.update(drawn)
     for k, f in ports.items():
         items.append((('portrait', k, 0), f))
     atlas, pos = pack(items)
@@ -533,14 +566,18 @@ def build_atlas(cast):
     return atlas, chars
 
 if __name__ == '__main__':
-    gui, fe = base_frames()
+    gui, fe, vigia, legacy = base_frames()
     thug, capture = gang_frames()
     gui = quantize_set(gui, 80)
     fe = quantize_set(fe, 72)
+    vigia = quantize_set(vigia, 64)
+    legacy = {'gui': quantize_set(legacy['gui'], 80), 'fe_front': quantize([trim(legacy['fe_front'])], 72)[0]}
     thug = quantize_set(thug, 40)
     capture = quantize_set(capture, 72)
-    cast = build_cast(gui, fe, thug, capture)
-    atlas, chars = build_atlas(cast)
+    drawn = drawn_portraits()
+    dk = list(drawn); dq = quantize([drawn[k] for k in dk], 96); drawn = dict(zip(dk, dq))
+    cast = build_cast(gui, fe, vigia, legacy, thug, capture)
+    atlas, chars = build_atlas(cast, drawn)
     Image.fromarray(atlas, 'RGBA').save(OUT_PNG, optimize=True)
     with open(OUT_JSON, 'w') as fh:
         fh.write('// Generated by tools/build_sprites.py — frame boxes [x, y, w, h, footX, footY] in assets/img/chars.png (HD pixels).\nexport default ' + json.dumps({'hd': 2, 'chars': chars}, separators=(',', ':')) + ';\n')

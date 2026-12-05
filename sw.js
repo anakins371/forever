@@ -1,5 +1,5 @@
 // Service worker: cache-first for offline play (PWA). Bump VERSION when files change.
-const VERSION = 'ft-v5';
+const VERSION = 'ft-v6';
 const FILES = [
   './',
   'index.html',

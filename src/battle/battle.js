@@ -469,12 +469,19 @@ function drawEnemies(ctx) {
   const t = game.time;
   for (const e of B.enemies) {
     let alpha = 1, ox = 0, oy = 0;
-    if (e.dead) { alpha = Math.max(0, 1 - e.deadT / 0.7); oy = e.deadT * 10; }
+    if (e.dead) { if (e.sprite === 'vigia') alpha = Math.max(0, 1 - Math.max(0, e.deadT - 0.9) / 0.8); else { alpha = Math.max(0, 1 - e.deadT / 0.7); oy = e.deadT * 10; } }
     if (e.fled) { alpha = Math.max(0, 1 - e.deadT / 0.8); ox = (e.x < game.vw / 2 ? -1 : 1) * e.deadT * 90; }
     if (alpha <= 0) continue;
     if (e.hurtT > 0) ox += Math.sin(t * 70) * 2.5 * (e.hurtT / 0.45);
     const facing = B.enemies.length === 1 ? -1 : e.x < game.vw / 2 ? 1 : -1;
-    const anim = e.sprite === 'vigia' ? 'stance' : 'front';
+    let anim = 'front', fr = 0;
+    if (e.sprite === 'vigia') {
+      if (e.dead) anim = 'defeated';
+      else if (e.hurtT > 0) anim = 'hurt';
+      else if (B.st === BS.DODGE && B.t < 0.35) { anim = 'punch'; fr = B.t < 0.15 ? 0 : 1; }
+      else if (e.phase === 2) anim = 'fury';
+      else { anim = 'guard'; fr = Math.floor(t * 3) % 4; }
+    }
     const breathe = 1 + Math.sin(t * 2.2 + e.i * 1.7) * 0.012;
     // shadow
     ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.beginPath(); ctx.ellipse(e.x + ox, e.y, e.K.boss ? 15 : 11, 2.5, 0, 0, 7); ctx.fill();
@@ -482,7 +489,7 @@ function drawEnemies(ctx) {
       ctx.fillStyle = 'rgba(255,40,60,.5)';
       for (let i = 0; i < 6; i++) { const a = (t * 1.3 + i * 0.37) % 1; ctx.fillRect(Math.round(e.x - 12 + ((i * 7) % 24)), Math.round(e.y - a * 60), 1, 3); }
     }
-    drawChar(ctx, e.sprite, anim, 0, e.x + ox, e.y + oy, { facing, alpha, sy: breathe, flash: e.flash, tint: '#ff2030', tintA: e.phase === 2 ? 0.18 + 0.1 * Math.sin(t * 6) : 0 });
+    drawChar(ctx, e.sprite, anim, fr, e.x + ox, e.y + oy, { facing, alpha, sy: breathe, flash: e.flash, tint: '#ff2030', tintA: e.phase === 2 ? 0.18 + 0.1 * Math.sin(t * 6) : 0 });
     if (e.slash > 0) { // hit slash
       const k = 1 - e.slash / 0.3; ctx.fillStyle = '#ffffff'; ctx.globalAlpha = 1 - k;
       for (let i = 0; i < 3; i++) for (let j = 0; j < 22; j++) ctx.fillRect(Math.round(e.x - 14 + j + i * 6 - 6), Math.round(e.y - 46 + j * 1.4 + i * 2), 1, 1);

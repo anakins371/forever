@@ -43,6 +43,7 @@ export class NPC extends Body {
     this.drawShadow(ctx, cx, cy, 10);
     const p = parsePose(this.pose || this.idle); let a = p.anim, n = p.n;
     if (this.moving && this.walkAnim && !this.carry) { a = this.walkAnim; n = Math.floor(game.time * this.walkFps) % frameCount(this.sprite, a); }
+    else if (!this.pose && a === 'guard') n = Math.floor(game.time * 3 + this.x) % frameCount(this.sprite, a); // fighting stance bob
     // carried groups (capture) bob instead of walking
     const bob = this.moving && this.carry ? -Math.abs(Math.sin(game.time * 12)) * 1.5 : 0;
     this.drawSprite(ctx, cx, cy, a, n, { oy: bob, ...(this.drawOpt || {}) });
