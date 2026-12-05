@@ -100,8 +100,8 @@ export class Player extends Body {
       else if (p.anim === 'hurt') { a = 'block'; n = 0; }
       else { a = p.anim; n = p.n; }
     } else if (this.cine && this.cineTarget) { a = this.anim === 'run' ? 'run' : 'walk'; n = this.frameAt(a === 'run' ? 10 : 7); }
-    else if (this.state === 'move') { a = this.running ? 'run' : 'walk'; n = this.frameAt(this.running ? 12 : 7); }
-    else if (this.state === 'interact') { a = 'stance2'; o.sy = 0.9; }
+    else if (!this.cine && this.state === 'move') { a = this.running ? 'run' : 'walk'; n = this.frameAt(this.running ? 12 : 7); }
+    else if (!this.cine && this.state === 'interact') { a = 'stance2'; o.sy = 0.9; }
     this.drawSprite(ctx, cx, cy, a, n, o);
   }
   drawOverlay(ctx, cx, cy) {

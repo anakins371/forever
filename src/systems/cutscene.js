@@ -27,6 +27,7 @@ export const cs = {
   async play(fn, { letterbox = true, skippable = true } = {}) {
     if (this.active) { return fn(this); }
     this.active = true; this.skipping = false; game.state.push(S.CUTSCENE); showControls(false); input.clearAll();
+    if (game.player) { const P = game.player; P.cine = true; P.state = 'idle'; P.vx = P.vy = 0; P.running = false; }
     document.getElementById('hud').classList.add('cine-hide');
     if (letterbox) this.letterbox(true);
     if (skippable) this.showSkip(true);
