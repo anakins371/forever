@@ -2,7 +2,7 @@
 // cutscene movement. Pickups — items lying on the ground (auto-collected drops or PEGAR spots).
 import { game } from '../core/game.js';
 import { Body, drawBubble, parsePose } from './entity.js';
-import { frames, frameCount } from '../art/sprites.js';
+import { frames, frameCount, anims } from '../art/sprites.js';
 import { give } from '../systems/inventory.js';
 import { ITEMS } from '../data/items.js';
 import { rand } from '../core/util.js';
@@ -12,7 +12,7 @@ export class NPC extends Body {
     super(x, y);
     this.id = id; this.sprite = sprite; this.name = o.name || ''; this.facing = o.facing || 1; this.h = o.h || 50; this.r = 6;
     this.talk = o.talk || null; this.talkCond = o.talkCond || null; this.barks = o.barks || null; this.barkT = rand(0, 3); this.bubble = null;
-    this.idle = o.idle || (frames(sprite, 'side') ? 'side' : 'front'); this.walkAnim = frames(sprite, 'walk') ? 'walk' : frames(sprite, 'run') ? 'run' : null;
+    this.idle = o.idle || (anims(sprite).idle ? 'idle' : frames(sprite, 'side') ? 'side' : 'front'); this.walkAnim = frames(sprite, 'walk') ? 'walk' : frames(sprite, 'run') ? 'run' : null;
     this.route = o.route || null; this.solid = o.solid ?? true; this.heavy = true; this.light = o.light || null; this.pose = null;
     this.moveTarget = null; this.walkFps = this.walkAnim === 'walk' ? (sprite === 'thug' ? 7 : 8) : 10; this.isEnemy = !!o.enemy; this.carry = !!o.carry;
     if (o.idleAnim) this.idle = o.idleAnim;
@@ -43,7 +43,8 @@ export class NPC extends Body {
     this.drawShadow(ctx, cx, cy, 10);
     const p = parsePose(this.pose || this.idle); let a = p.anim, n = p.n;
     if (this.moving && this.walkAnim && !this.carry) { a = this.walkAnim; n = Math.floor(game.time * this.walkFps) % frameCount(this.sprite, a); }
-    else if (!this.pose && a === 'guard') n = Math.floor(game.time * 3 + this.x) % frameCount(this.sprite, a); // fighting stance bob
+    else if (!this.pose && game.npcTalk && game.talkWith === this && anims(this.sprite).talk) { a = 'talk'; n = Math.floor(game.time * 3) % frameCount(this.sprite, a); }
+    else if (!this.pose && (a === 'guard' || a === 'idle')) n = Math.floor(game.time * (a === 'guard' ? 3 : 1.6) + this.x * 0.37) % frameCount(this.sprite, a); // stance bob / breathing loop
     // carried groups (capture) bob instead of walking
     const bob = this.moving && this.carry ? -Math.abs(Math.sin(game.time * 12)) * 1.5 : 0;
     this.drawSprite(ctx, cx, cy, a, n, { oy: bob, ...(this.drawOpt || {}) });

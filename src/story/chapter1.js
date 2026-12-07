@@ -314,8 +314,9 @@ function checkPhoto() {
 }
 function photoCutscene() {
   cs.play(async (c) => {
-    c.cam(2380, 3); c.pose('gui', 'kneel'); c.sfx('pickup'); await c.wait(0.6);
-    stage.removeProp(stage.prop('photo'));
+    c.cam(2380, 3); c.face('gui', game.player.x < 2392 ? 1 : -1);
+    c.pose('gui', 'pick:0'); await c.wait(0.3); c.pose('gui', 'pick:1'); await c.wait(0.35);
+    stage.removeProp(stage.prop('photo')); c.sfx('pickup'); c.pose('gui', 'pick:2'); await c.wait(0.4);
     await say('gui', 'Uma foto... da Fê?', 'serio');
     await say('gui', 'Ela saindo do trabalho. Isso foi semana passada.');
     c.pose('gui', null); await c.wait(0.3);
@@ -460,8 +461,8 @@ function finale() {
   setFlag('bilheteTaken'); give('bilhete', 1, true); addClue('bilhete'); progress('vigia', 'derrotar');
   hud.banner('NOVA PISTA', 'PISTA #02 · BILHETE DO VIGIA', '', 'clue');
   cs.play(async (c) => {
-    c.pose('gui', 'kneel'); await c.wait(0.8); c.pose('gui', null);
-    await say('gui', '"Píer 7 — 03:00. A garota vai direto para o Chefe."', 'serio');
+    c.pose('gui', 'pick:0'); await c.wait(0.3); c.pose('gui', 'pick:1'); await c.wait(0.4); c.pose('gui', 'pick:2'); await c.wait(0.4);
+    await say('gui', '"Píer 7 — 03:00. A garota vai direto para o Chefe."', 'serio'); c.pose('gui', null);
     await say('gui', 'O porto...');
     // somewhere else
     await c.fade(true, 1.2); stopMusic(0.5);

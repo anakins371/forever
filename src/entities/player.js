@@ -75,7 +75,7 @@ export class Player extends Body {
     const it = this.interact; if (!it || this.lockOut > 0) return;
     const o = it.o; this.faceTo(o.x); this.state = 'interact'; this.t = 0.3; this.vx = this.vy = 0; this.lockOut = 0.4;
     sfx('click'); setInteract(null); input.clearAll();
-    if (o.talk) { o.faceTo?.(this.x); o.talk(o); } else { if (o.once !== false) o.done = true; o.fn(o); }
+    if (o.talk) { o.faceTo?.(this.x); game.talkWith = o; o.talk(o); } else { if (o.once !== false) o.done = true; o.fn(o); }
   }
 
   // ---------------- cutscenes ----------------

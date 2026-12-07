@@ -100,5 +100,5 @@ export async function choose(options, sp = 'gui') {
 export async function talk(fn) {
   if (open && !game.state.has(S.CUTSCENE)) return;
   const npcChat = !game.state.has(S.CUTSCENE); if (npcChat) game.npcTalk = true;
-  try { openDialogue(); await fn(); } catch (e) { console.error(e); } finally { closeDialogue(); if (npcChat) game.npcTalk = false; }
+  try { openDialogue(); await fn(); } catch (e) { console.error(e); } finally { closeDialogue(); if (npcChat) { game.npcTalk = false; game.talkWith = null; } }
 }

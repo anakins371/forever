@@ -6,9 +6,8 @@ background), drop the painted ground shadow, scale every sheet so the characters
 one height, quantize to a per-character palette and pack everything into
 assets/img/chars.png + src/data/chars.json (frame boxes + foot anchors).
 
-Supporting cast (NPCs, gang, the Vigia) are derived from the same art: recoloured
-clothes/hair/skin plus hand-drawn headgear, masks and builds, so the whole cast shares
-the style of the sheets. Run:  python3 -I tools/build_sprites.py
+Every character comes from its own sheet (the townsfolk share one composite sheet cut
+panel by panel); Gui and the townsfolk stand CAST_H tall. Run:  python3 -I tools/build_sprites.py
 """
 import json, os, sys
 import numpy as np
@@ -22,30 +21,42 @@ OUT_JSON = os.path.join(ROOT, 'src', 'data', 'chars.js')
 PREVIEW = len(sys.argv) > 1 and sys.argv[1] == '--preview'
 
 # sheet: file, background colour, tolerance, scale (HD pixels per source pixel)
-GUI_H = 100.0      # Gui standing height in HD pixels (2 HD px = 1 game pixel)
-FE_H = 95.0
+CAST_H = 98       # standing height in HD pixels (2 HD px = 1 game pixel) of Gui and the townsfolk
+G = CAST_H / 997  # Gui sheets: standing reference frame is 997 px tall
 VIG = 112 / 909   # the Vigia stands a head taller than Gui
+CO = 'coadjuvantes.png'
+CO_BG, CO_OPT = (17, 19, 26), {'small': True, 'shadow': (12, 13, 18), 'stol': 3}
 SHEETS = {
-    # old art kept only to derive the townsfolk (moradores)
-    'gui_run': ('gui_parado_correndo.png', (11, 11, 13), 7, GUI_H / 450),
-    'fe_views': ('fe_vistas.jpg', (33, 34, 40), 12, FE_H / 445 * 1.33),
     # second batch of sheets (scale = target height / source height of the standing frame)
-    'gui_walk2': ('gui_andando.jpg', (20, 19, 24), 7, 101 / 1020),
-    'gui_prop': ('gui_pedido.jpg', (17, 17, 20), 7, 101 / 1021),
+    'gui_prop': ('gui_pedido.jpg', (17, 17, 20), 7, CAST_H / 1021),
     'fe_walk2': ('fe_andando2.jpg', (36, 39, 44), 10, 93 / 986),
     'fe_react': ('fe_reacao.jpg', (35, 37, 42), 10, 93 / 494),
     'thug': ('capanga.jpg', (35, 40, 44), 10, 100 / 896, {'shadow': (22, 27, 31), 'stol': 5}),
     'capture': ('captura.jpg', (36, 40, 46), 10, 100 / 875, {'shadow': (22, 27, 31), 'stol': 5}),
     # third batch: every sheet scaled from its own standing reference frame
-    'gui_idle': ('gui_parado.jpg', (22, 21, 26), 6, 101 / 997, {'shadow': (15, 14, 20), 'stol': 4}),
-    'gui_run2': ('gui_correndo.jpg', (17, 16, 21), 6, 101 / 997, {'shadow': (11, 10, 15), 'stol': 4}),
-    'gui_talk': ('gui_conversando.jpg', (19, 18, 23), 6, 101 / 997, {'shadow': (13, 12, 17), 'stol': 4}),
-    'gui_scare': ('gui_susto.jpg', (22, 21, 27), 6, 101 / 997, {'shadow': (15, 14, 20), 'stol': 4}),
+    'gui_idle': ('gui_parado.jpg', (22, 21, 26), 6, G, {'shadow': (15, 14, 20), 'stol': 4}),
+    'gui_run2': ('gui_correndo.jpg', (17, 16, 21), 6, G, {'shadow': (11, 10, 15), 'stol': 4}),
+    'gui_talk': ('gui_conversando.jpg', (19, 18, 23), 6, G, {'shadow': (13, 12, 17), 'stol': 4}),
+    'gui_scare': ('gui_susto.jpg', (22, 21, 27), 6, G, {'shadow': (15, 14, 20), 'stol': 4}),
     'fe_back2': ('fe_costas.jpg', (37, 39, 44), 8, 93 / 609, {'shadow': (25, 27, 31), 'stol': 5}),
     'vig_guard': ('vigia_guarda.jpg', (29, 39, 41), 6, VIG, {'shadow': (20, 28, 31), 'stol': 4}),
     'vig_walk': ('vigia_andando.jpg', (29, 41, 41), 6, VIG, {'shadow': (20, 30, 31), 'stol': 4}),
     'vig_hit': ('vigia_socando.jpg', (29, 40, 42), 6, VIG, {'shadow': (20, 29, 31), 'stol': 4}),
+    # fourth batch: Gui walking / picking something up (same generator scale; walk frame ≈ 96% of standing)
+    'gui_walk3': ('gui_andando3.jpg', (22, 21, 26), 6, G, {'shadow': (15, 14, 20), 'stol': 4}),
+    'gui_pick': ('gui_pegando.jpg', (22, 21, 26), 6, G, {'shadow': (15, 14, 20), 'stol': 4}),
+    # townsfolk: one panel each of the composite sheet (the popcorn cart and the gate frame are left out)
+    'tonho': (CO, CO_BG, 8, None, dict(CO_OPT, box=(236, 95, 600, 325), ref=0)),
+    'arnaldo': (CO, CO_BG, 8, None, dict(CO_OPT, box=(784, 95, 1210, 325), ref=0)),
+    'jovem': (CO, CO_BG, 8, None, dict(CO_OPT, box=(16, 420, 590, 640), ref=3)),
+    'musico': (CO, CO_BG, 8, None, dict(CO_OPT, box=(788, 420, 1340, 640), ref=1)),
+    'senhora': (CO, CO_BG, 8, None, dict(CO_OPT, box=(16, 725, 440, 962), ref=0)),
+    'moca': (CO, CO_BG, 8, None, dict(CO_OPT, box=(628, 725, 896, 962), ref=0)),
+    'garota': (CO, CO_BG, 8, None, dict(CO_OPT, box=(1092, 725, 1358, 962), ref=0)),
 }
+# townsfolk portraits: panel crops of the composite sheet (kept with their dark panel background)
+CO_PORTRAITS = {'vendedor': (614, 86, 756, 322), 'idoso': (1374, 80, 1518, 322), 'jovem': (606, 410, 756, 640),
+                'musico': (1358, 410, 1516, 640), 'senhora': (452, 722, 598, 962), 'moca': (918, 722, 1062, 962), 'garota': (1374, 722, 1518, 962)}
 # drawn dialogue portraits: file, background, tolerance, names left→right / top→bottom
 PORTRAITS = {
     'gui': ('gui_retratos.jpg', (33, 47, 50), 6, ['gui', 'gui_feliz', 'gui_bravo', 'gui_triste', 'gui_serio']),
@@ -58,6 +69,9 @@ def cut_sheet(name):
     f, bg, tol, scale, *opt = SHEETS[name]
     opt = opt[0] if opt else {}
     a = np.array(Image.open(os.path.join(SRC, f)).convert('RGB')).astype(int)
+    if 'box' in opt:  # one panel of a composite sheet
+        x0, y0, x1, y1 = opt['box']; a = a[y0:y1, x0:x1]
+    k = 1 if 'small' in opt else 4   # morphology radius (small figures have thin outlines)
     d = np.abs(a - np.array(bg)).max(2)
     cand = d <= tol
     if 'shadow' in opt:
@@ -66,29 +80,33 @@ def cut_sheet(name):
         cand |= np.abs(a - np.array(opt['shadow'])).max(2) <= opt.get('stol', 5)
     # erode before the flood so the fill can't leak through thin gaps in the outline into
     # clothes that happen to match the background colour, then grow back
-    er = ndimage.binary_erosion(cand, iterations=4, border_value=1)
+    er = ndimage.binary_erosion(cand, iterations=k, border_value=1)
     lab, _ = ndimage.label(er)
     border = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}
-    bgm = ndimage.binary_dilation(np.isin(lab, list(border)), iterations=4) & cand
+    bgm = ndimage.binary_dilation(np.isin(lab, list(border)), iterations=k) & cand
     fg = ~bgm
-    fg = ndimage.binary_opening(fg, iterations=2)
+    fg = ndimage.binary_opening(fg, iterations=1 if 'small' in opt else 2)
     lab2, _ = ndimage.label(fg)
     figs = []
     for i, sl in enumerate(ndimage.find_objects(lab2)):
         h, w = sl[0].stop - sl[0].start, sl[1].stop - sl[1].start
         m = lab2[sl] == i + 1
-        if h > 120 and m.sum() > 4000:
+        if (h > 60 and m.sum() > 900) if 'small' in opt else (h > 120 and m.sum() > 4000):
             figs.append((sl[1].start, sl[0].start, sl[1].stop, sl[0].stop, i + 1))
     figs.sort(key=(lambda b: (b[1] // 400, b[0])) if 'rows' in opt else None)  # portrait sheets: rows, then left to right
-    out = []
+    raw = []
     for x0, y0, x1, y1, li in figs:
         m = lab2[y0:y1, x0:x1] == li
-        m = ndimage.binary_fill_holes(ndimage.binary_closing(m, iterations=4, border_value=0)) & ndimage.binary_dilation(m, iterations=3)
+        c = 1 if 'small' in opt else 4
+        m = ndimage.binary_fill_holes(ndimage.binary_closing(m, iterations=c, border_value=0)) & ndimage.binary_dilation(m, iterations=min(3, c))
         rgb = a[y0:y1, x0:x1].copy()
         if 'shadow' not in opt and 'noshadow' not in opt:
             m = drop_shadow(rgb, m, name)
-        out.append(downscale(rgb, m, scale))
-    return out
+        raw.append((rgb, m))
+    if 'ref' in opt:  # scale so the reference (standing) frame is exactly CAST_H tall
+        rm = raw[opt['ref']][1]; ys = np.nonzero(rm.any(1))[0]
+        scale = CAST_H / (ys.max() - ys.min() + 1)
+    return [downscale(rgb, m, scale) for rgb, m in raw]
 
 
 def drop_shadow(rgb, m, name):
@@ -166,22 +184,44 @@ def anchor(f, mode='head'):
 
 # ---------------------------------------------------------------- base frames
 def base_frames():
-    """Returns (gui, fe, vigia, legacy). legacy holds the old Gui/Fê art, used only to derive townsfolk."""
-    run = cut_sheet('gui_run'); fv = cut_sheet('fe_views')
-    gw = cut_sheet('gui_walk2'); gp = cut_sheet('gui_prop'); fw = cut_sheet('fe_walk2'); fr = cut_sheet('fe_react')
+    gp = cut_sheet('gui_prop'); fw = cut_sheet('fe_walk2'); fr = cut_sheet('fe_react')
     gi = cut_sheet('gui_idle'); gr = cut_sheet('gui_run2'); gt = cut_sheet('gui_talk'); gs = cut_sheet('gui_scare')
-    fb = cut_sheet('fe_back2')
+    gw = cut_sheet('gui_walk3'); gk = cut_sheet('gui_pick'); fb = cut_sheet('fe_back2')
     vg = cut_sheet('vig_guard'); vw = cut_sheet('vig_walk'); vh = cut_sheet('vig_hit')
     gui = {
         # (the third idle frame has a cut-out gap in the trousers, so the breathing loop uses two)
-        'front': [gi[0]], 'idle': gi[:2], 'walk': gw[1:5], 'run': gr[1:5], 'talk': gt[:5],
-        'scared': [gs[0]], 'defeated': [gs[1]],
+        'front': [gi[0]], 'idle': gi[:2], 'walk': gw[:4], 'run': gr[1:5], 'talk': gt[:5],
+        'scared': [gs[0]], 'defeated': [gs[1]], 'pick': gk[:3],   # pick: reach, kneel & grab, rise holding it
         'propose': gp[:5],  # 0 standing with the ring box, 1-4 kneeling (closed, opening, open, smiling)
     }
     fe = {'side': [fw[0]], 'back': [fb[0]], 'walk': fw[1:5], 'react': fr[:5]}
     vigia = {'guard': vg[:4], 'walk': vw[1:5], 'punch': vh[:2], 'hurt': [vh[2]], 'fury': [vh[3]], 'defeated': [vw[0]]}
-    legacy = {'gui': {'front': [gw[0]], 'run': run[1:5]}, 'fe_front': fv[0]}
-    return gui, fe, vigia, legacy
+    return gui, fe, vigia
+
+
+def townsfolk():
+    """Sprite ids used by the game → frames from the composite townsfolk sheet."""
+    t = {k: cut_sheet(k) for k in ('tonho', 'arnaldo', 'jovem', 'musico', 'senhora', 'moca', 'garota')}
+    return {
+        'vendedor': {'idle': t['tonho'][:2], 'talk': t['tonho'][2:4]},
+        'idoso': {'idle': t['arnaldo'][:2], 'talk': t['arnaldo'][2:4]},
+        'jovem': {'idle': [t['jovem'][3]], 'run': t['jovem'][:3]},
+        'musico': {'idle': t['musico'][:4]},
+        'senhora': {'idle': t['senhora'][:4]},
+        'moca': {'idle': t['moca'][:3]},
+        'garota': {'idle': t['garota'][:3]},
+    }
+
+
+def townsfolk_portraits():
+    a = np.array(Image.open(os.path.join(SRC, CO)).convert('RGB'))
+    out = {}
+    for k, (x0, y0, x1, y1) in CO_PORTRAITS.items():
+        crop = a[y0 + 3:y1 - 3, x0 + 3:x1 - 3]
+        h, w = crop.shape[:2]; kk = PORTRAIT_H / h
+        im = Image.fromarray(crop, 'RGB').resize((max(1, round(w * kk)), PORTRAIT_H), Image.BOX)
+        out[k] = np.dstack([np.array(im), np.full((PORTRAIT_H, im.width), 255, np.uint8)])
+    return out
 
 
 def drawn_portraits():
@@ -217,295 +257,11 @@ def quantize_set(anims, n):
 
 
 
-# ---------------------------------------------------------------- supporting cast
-def lum(f):
-    return f[..., :3].astype(int).max(2)
-
-
-def ramp(lo, mid, hi):
-    """3-stop colour ramp, sampled by source luminance 0..1."""
-    lo, mid, hi = (np.array(c, float) for c in (lo, mid, hi))
-    def f(t):
-        t = np.clip(t, 0, 1)[..., None]
-        return np.where(t < 0.5, lo + (mid - lo) * (t / 0.5), mid + (hi - mid) * ((t - 0.5) / 0.5))
-    return f
-
-
-def classes_gui(f):
-    """Masks for a Gui-based frame: outline, skin, hair, shoes, clothes."""
-    a = f[..., 3] > 0
-    r, g, b = (f[..., i].astype(int) for i in range(3))
-    L = lum(f)
-    h = f.shape[0]
-    yy = np.arange(h)[:, None] * np.ones(f.shape[1])[None]
-    outline = a & (L < 9)
-    skin = a & (r > 95) & (r - b > 45)
-    shoes = a & ~skin & (L > 55) & (yy > h * 0.7)
-    warm = (r - b >= 6) & (L < 75)
-    hair = a & warm & ~outline & ~skin & (yy < h * 0.5)
-    # hair = connected to the top of the figure
-    lab, _ = ndimage.label(hair)
-    keep = np.zeros_like(hair)
-    for i in range(1, lab.max() + 1):
-        m = lab == i
-        ys = np.nonzero(m)[0]
-        if ys.min() < h * 0.22 or m.sum() > 60:
-            keep |= m
-    hair = keep
-    cl = dict(a=a, outline=outline, skin=skin, hair=hair, shoes=shoes)
-    # refine with the face: everything in the head (above the chin) that isn't skin or
-    # outline is hair, except the eyes/mouth inside the face box
-    (x0, y0, x1, y1), face = head_box(f, cl)
-    fy, fx = np.nonzero(face)
-    head = np.zeros_like(a)
-    if len(fy):
-        chin = fy.max()
-        head[: chin + 1, max(0, x0 - 2): x1 + 3] = True
-        inner = np.zeros_like(a); inner[fy.min():chin + 1, fx.min():fx.max() + 1] = True
-        cl['eyes'] = a & inner & ~skin
-        hair = head & a & ~skin & ~outline & ~inner
-        hair |= keep
-    else:
-        cl['eyes'] = np.zeros_like(a)
-    cl['hair'] = hair
-    cl['clothes'] = a & ~outline & ~skin & ~shoes & ~hair & ~head
-    return cl
-
-
-def head_box(f, cl):
-    ys, xs = np.nonzero(cl['hair'])
-    if not len(ys):
-        ys, xs = np.nonzero(cl['a'][: f.shape[0] // 3])
-    x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
-    # face = skin inside the hair columns, below the hair top, above 48% height
-    sk = cl['skin'].copy(); sk[int(f.shape[0] * 0.5):] = False
-    sk[:, :max(0, x0 - 2)] = False; sk[:, x1 + 3:] = False
-    lab, n = ndimage.label(sk)
-    face = np.zeros_like(sk)
-    if n:
-        sizes = ndimage.sum(sk, lab, range(1, n + 1))
-        face = lab == (int(np.argmax(sizes)) + 1)
-    return (x0, y0, x1, y1), face
-
-
-def recolor(f, cl, mask, rmp, lo=None, hi=None):
-    L = lum(f)[mask].astype(float)
-    lo = L.min() if lo is None else lo
-    hi = max(lo + 1, L.max() if hi is None else hi)
-    f[mask, :3] = rmp((L - lo) / (hi - lo)).astype(np.uint8)
-
-
-SKIN = {
-    'light': ramp((96, 60, 50), (200, 146, 118), (232, 190, 165)),
-    'tan': ramp((80, 48, 36), (172, 116, 84), (210, 160, 124)),
-    'brown': ramp((52, 30, 24), (128, 82, 58), (172, 122, 92)),
-    'dark': ramp((34, 20, 18), (92, 58, 42), (138, 96, 74)),
-}
-
-
-def ellipse_mask(shape, cx, cy, rx, ry):
-    yy, xx = np.mgrid[:shape[0], :shape[1]]
-    return ((xx + 0.5 - cx) / rx) ** 2 + ((yy + 0.5 - cy) / ry) ** 2 <= 1
-
-
-def paint(f, m, col, shade=None):
-    """Fill mask with a colour, darker toward the bottom/back for volume, then outline it."""
-    col = np.array(col, float)
-    ys, xs = np.nonzero(m)
-    if not len(ys):
-        return
-    y0, y1 = ys.min(), ys.max()
-    t = (np.arange(f.shape[0]) - y0) / max(1, y1 - y0)
-    k = 1.15 - 0.45 * t
-    out = np.clip(col[None, :] * k[:, None], 0, 255)
-    rows = np.nonzero(m.any(1))[0]
-    for y in rows:
-        f[y, m[y], :3] = out[y].astype(np.uint8)
-        f[y, m[y], 3] = 255
-    # highlight band on top
-    top = m & ~np.roll(m, 1, 0)
-    f[top & (np.roll(m, -1, 0)), :3] = np.clip(col * 1.45, 0, 255).astype(np.uint8)
-    ol = ndimage.binary_dilation(m, iterations=1) & ~m
-    f[ol, :3] = (6, 4, 6); f[ol, 3] = 255
-
-
-def pad(f, n=6):
-    return np.pad(f, ((n, 0), (n, n), (0, 0)))
-
-
-def add_hood(f, cl, col, facing):
-    (x0, y0, x1, y1), face = head_box(f, cl)
-    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2 + 1
-    hood = ellipse_mask(f.shape, cx - (1.5 * facing), cy, (x1 - x0) / 2 + 2, (y1 - y0) / 2 + 2)
-    fy = np.nonzero(face.any(1))[0]
-    fx = np.nonzero(face.any(0))[0]
-    opening = np.zeros_like(hood)
-    if len(fy):
-        opening = ndimage.binary_dilation(face, iterations=1) & (np.arange(f.shape[0])[:, None] > fy.min() - 1)
-        # shadowed brow under the hood
-        brow = face & (np.arange(f.shape[0])[:, None] <= fy.min() + 1)
-        f[brow, :3] = (f[brow, :3] * 0.45).astype(np.uint8)
-    paint(f, hood & ~opening, col)
-
-
-def add_beanie(f, cl, col, stripe=None):
-    (x0, y0, x1, y1), face = head_box(f, cl)
-    cx = (x0 + x1) / 2
-    h = (y1 - y0) * 0.55
-    m = ellipse_mask(f.shape, cx, y0 + h * 0.95, (x1 - x0) / 2 + 1, h)
-    m &= np.arange(f.shape[0])[:, None] < y0 + h * 1.05
-    paint(f, m, col)
-    if stripe is not None:
-        yb = int(y0 + h * 0.75)
-        band = m & (np.abs(np.arange(f.shape[0])[:, None] - yb) <= 1)
-        f[band, :3] = stripe
-
-
-def add_cap(f, cl, col, facing):
-    (x0, y0, x1, y1), face = head_box(f, cl)
-    cx = (x0 + x1) / 2
-    h = (y1 - y0) * 0.42
-    m = ellipse_mask(f.shape, cx, y0 + h + 1, (x1 - x0) / 2 - 1, h + 1)
-    m &= np.arange(f.shape[0])[:, None] < y0 + h + 2
-    paint(f, m, col)
-    by = int(y0 + h + 1)
-    if facing == 0:
-        brim = np.zeros(f.shape[:2], bool); brim[by:by + 2, int(x0) + 1:int(x1)] = True
-    else:
-        brim = np.zeros(f.shape[:2], bool)
-        if facing > 0:
-            brim[by:by + 2, int(cx):min(f.shape[1], int(x1) + 6)] = True
-        else:
-            brim[by:by + 2, max(0, int(x0) - 6):int(cx)] = True
-    paint(f, brim, tuple(int(c * 0.8) for c in col))
-
-
-def add_mask(f, cl, col):
-    (x0, y0, x1, y1), face = head_box(f, cl)
-    ys = np.nonzero(face.any(1))[0]
-    if not len(ys):
-        return
-    mid = ys.min() + (ys.max() - ys.min()) * 0.55
-    m = ndimage.binary_dilation(face, iterations=1) & (np.arange(f.shape[0])[:, None] >= mid)
-    paint(f, m, col)
-
-
-def add_beard(f, cl, col):
-    (x0, y0, x1, y1), face = head_box(f, cl)
-    ys = np.nonzero(face.any(1))[0]
-    if not len(ys):
-        return
-    m = face & (np.arange(f.shape[0])[:, None] >= ys.max() - 2)
-    f[m, :3] = col
-
-
-def add_glasses(f, cl, col=(18, 16, 22)):
-    (x0, y0, x1, y1), face = head_box(f, cl)
-    ys, xs = np.nonzero(face)
-    if not len(ys):
-        return
-    ey = int(ys.min() + (ys.max() - ys.min()) * 0.38)
-    fx0, fx1 = xs.min(), xs.max()
-    m = np.zeros(f.shape[:2], bool)
-    m[ey:ey + 1, fx0:fx1 + 1] = True
-    m &= face
-    f[m, :3] = col
-    for gx in (fx0 + (fx1 - fx0) * 0.25, fx0 + (fx1 - fx0) * 0.72):
-        r = ellipse_mask(f.shape, gx, ey + 1, 2.2, 1.8) & face
-        f[r & ~ellipse_mask(f.shape, gx, ey + 1, 1.2, 0.9), :3] = col
-
-
-def scale_frame(f, sx, sy):
-    h, w = f.shape[:2]
-    im = Image.fromarray(f, 'RGBA').resize((max(1, round(w * sx)), max(1, round(h * sy))), Image.NEAREST)
-    return np.array(im)
-
-
-def facing_of(anim):
-    return 0 if anim in ('front',) else 1
-
-
-def make_male(base, spec, anims):
-    out = {}
-    for anim in anims:
-        out[anim] = []
-        for f0 in base[anim]:
-            f = pad(f0.copy())
-            cl = classes_gui(f)
-            if 'skin' in spec:
-                recolor(f, cl, cl['skin'], SKIN[spec['skin']])
-            if 'hair' in spec:
-                recolor(f, cl, cl['hair'], ramp(*spec['hair']))
-            if 'clothes' in spec:
-                recolor(f, cl, cl['clothes'], ramp(*spec['clothes']), lo=8, hi=60)
-            if 'shoes' in spec:
-                recolor(f, cl, cl['shoes'], ramp(*spec['shoes']))
-            fc = facing_of(anim)
-            for acc in spec.get('acc', []):
-                kind, *args = acc
-                if kind == 'hood': add_hood(f, cl, args[0], fc)
-                elif kind == 'beanie': add_beanie(f, cl, *args)
-                elif kind == 'cap': add_cap(f, cl, args[0], fc)
-                elif kind == 'mask': add_mask(f, cl, args[0])
-                elif kind == 'beard': add_beard(f, cl, args[0])
-                elif kind == 'glasses': add_glasses(f, cl)
-            if 'scale' in spec:
-                f = scale_frame(f, *spec['scale'])
-            out[anim].append(trim(f))
-    return out
-
-
-FE_FACE = (15, 24, 34, 39)      # x0, y0, x1, y1 in the trimmed front frame (HD px)
-FE_HANDS = [(9, 56, 19, 66), (31, 56, 41, 66), (15, 53, 35, 59)]
-
-
-def make_female(fe_front, spec):
-    f = fe_front.copy()
-    r, g, b = (f[..., i].astype(int) for i in range(3))
-    L = lum(f); a = f[..., 3] > 0
-    h, w = L.shape
-    yy, xx = np.mgrid[:h, :w]
-    region = a & (yy < 58) & (L > 45)
-    x0, y0, x1, y1 = FE_FACE
-    region &= ~((xx >= x0) & (xx <= x1) & (yy >= y0) & (yy <= y1))
-    for (hx0, hy0, hx1, hy1) in FE_HANDS:
-        region &= ~((xx >= hx0) & (xx <= hx1) & (yy >= hy0) & (yy <= hy1))
-    hair = region
-    skin = a & ~hair & (r > 120) & (r - b > 45)
-    clothes = a & ~hair & ~skin & (L >= 9) & (L < 60) & (yy > 36)
-    if 'hair' in spec:
-        recolor(f, None, hair, ramp(*spec['hair']))
-    if 'skin' in spec:
-        recolor(f, None, skin, SKIN[spec['skin']])
-    if 'clothes' in spec:
-        recolor(f, None, clothes, ramp(*spec['clothes']), lo=8, hi=60)
-    if 'scale' in spec:
-        f = scale_frame(f, *spec['scale'])
-    return {'front': [trim(f)]}
-
-
-MALE = {
-    # townsfolk (standing)
-    'idoso': dict(anims=['front'], skin='light', hair=((60, 60, 66), (150, 150, 158), (214, 214, 220)), clothes=((22, 16, 10), (110, 88, 60), (170, 146, 110)), acc=[('glasses',)], scale=(1.0, 0.95)),
-    'vendedor': dict(anims=['front'], skin='brown', clothes=((10, 18, 30), (40, 70, 110), (90, 130, 170)), acc=[('cap', (170, 40, 44)), ('beard', (30, 22, 18))]),
-    'musico': dict(anims=['front'], skin='dark', clothes=((8, 16, 12), (36, 70, 54), (80, 120, 96)), acc=[('beanie', (120, 80, 40))]),
-    'jovem': dict(anims=['front', 'run'], skin='light', hair=((60, 40, 14), (176, 132, 58), (232, 196, 112)), clothes=((12, 16, 30), (52, 70, 120), (110, 132, 180))),
-}
-FEMALE = {
-    'moca': dict(hair=((14, 8, 8), (44, 26, 22), (92, 58, 44)), clothes=((22, 6, 14), (96, 30, 54), (160, 70, 96)), skin='brown'),
-    'senhora': dict(hair=((70, 68, 76), (160, 158, 168), (224, 222, 230)), clothes=((18, 12, 26), (70, 50, 100), (130, 104, 160)), skin='light', scale=(1.04, 0.96)),
-    'garota': dict(hair=((40, 8, 8), (150, 40, 34), (220, 100, 70)), clothes=((8, 14, 20), (30, 60, 80), (70, 110, 130)), skin='light'),
-}
-
-
-def build_cast(gui, fe, vigia, legacy, thug=None, capture=None):
+def build_cast(gui, fe, vigia, folk, thug=None, capture=None):
     cast = {'gui': gui, 'fe': fe, 'vigia': vigia}
     if thug: cast['thug'] = thug
     if capture: cast['captura'] = capture
-    for k, spec in MALE.items():
-        cast[k] = make_male(legacy['gui'], spec, spec['anims'])
-    for k, spec in FEMALE.items():
-        cast[k] = make_female(legacy['fe_front'], spec)
+    cast.update(folk)
     return cast
 
 
@@ -566,17 +322,18 @@ def build_atlas(cast, drawn):
     return atlas, chars
 
 if __name__ == '__main__':
-    gui, fe, vigia, legacy = base_frames()
+    gui, fe, vigia = base_frames()
     thug, capture = gang_frames()
     gui = quantize_set(gui, 80)
     fe = quantize_set(fe, 72)
     vigia = quantize_set(vigia, 64)
-    legacy = {'gui': quantize_set(legacy['gui'], 80), 'fe_front': quantize([trim(legacy['fe_front'])], 72)[0]}
+    folk = {k: quantize_set(v, 48) for k, v in townsfolk().items()}
     thug = quantize_set(thug, 40)
     capture = quantize_set(capture, 72)
     drawn = drawn_portraits()
+    drawn.update(townsfolk_portraits())
     dk = list(drawn); dq = quantize([drawn[k] for k in dk], 96); drawn = dict(zip(dk, dq))
-    cast = build_cast(gui, fe, vigia, legacy, thug, capture)
+    cast = build_cast(gui, fe, vigia, folk, thug, capture)
     atlas, chars = build_atlas(cast, drawn)
     Image.fromarray(atlas, 'RGBA').save(OUT_PNG, optimize=True)
     with open(OUT_JSON, 'w') as fh:

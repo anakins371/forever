@@ -8,7 +8,7 @@ Gui vai encontrar Fê no mirante do parque para pedir ela em casamento. No meio 
 - HTML5 Canvas + JavaScript puro (módulos ES), **sem dependências** em tempo de execução
 - Exploração em visão lateral 2.5D, noite urbana com chuva, luzes dinâmicas, parallax e partículas
 - **Batalhas por turnos** em uma tela separada: você escolhe a ação e, no turno do inimigo, desvia dos golpes com um coração dentro da arena
-- **Personagens feitos a partir das folhas de arte originais** (`tools/art-src/`): Gui (parado respirando, andando, correndo, conversando, susto, derrotado, pedido de joelhos e retratos normal/feliz/bravo/triste/determinado), Fê (parada, de costas, andando, reação ao pedido), Vigia (em guarda, andando, socando, dano, fúria da fase 2, derrotado e retratos normal/com raiva), capangas mascarados e a cena da captura. Os moradores ainda são variações geradas da arte antiga
+- **Personagens feitos a partir das folhas de arte originais** (`tools/art-src/`): Gui (parado respirando, andando, correndo, conversando, susto, derrotado, pegando algo do chão, pedido de joelhos e retratos normal/feliz/bravo/triste/determinado), Fê (parada, de costas, andando, reação ao pedido), Vigia (em guarda, andando, socando, dano, fúria da fase 2, derrotado e retratos normal/com raiva), capangas mascarados, a cena da captura e os moradores (Seu Tonho, Seu Arnaldo, Corredor, Músico, Dona Cida, Moça e Garota, cada um com animação e retrato). Gui e moradores têm 98 px de altura
 - Música e efeitos **sintetizados em tempo real** (WebAudio), sem arquivos de áudio
 - Funciona offline como PWA e vira app nativo com **Capacitor**
 
