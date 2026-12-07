@@ -2,7 +2,7 @@
 // cutscene movement. Pickups — items lying on the ground (auto-collected drops or PEGAR spots).
 import { game } from '../core/game.js';
 import { Body, drawBubble, parsePose } from './entity.js';
-import { frames, frameCount, anims } from '../art/sprites.js';
+import { frameCount, anims } from '../art/sprites.js';
 import { give } from '../systems/inventory.js';
 import { ITEMS } from '../data/items.js';
 import { rand } from '../core/util.js';
@@ -12,7 +12,8 @@ export class NPC extends Body {
     super(x, y);
     this.id = id; this.sprite = sprite; this.name = o.name || ''; this.facing = o.facing || 1; this.h = o.h || 50; this.r = 6;
     this.talk = o.talk || null; this.talkCond = o.talkCond || null; this.barks = o.barks || null; this.barkT = rand(0, 3); this.bubble = null;
-    this.idle = o.idle || (anims(sprite).idle ? 'idle' : frames(sprite, 'side') ? 'side' : 'front'); this.walkAnim = frames(sprite, 'walk') ? 'walk' : frames(sprite, 'run') ? 'run' : null;
+    const A = anims(sprite);
+    this.idle = o.idle || (A.idle ? 'idle' : A.side ? 'side' : 'front'); this.walkAnim = A.walk ? 'walk' : A.run ? 'run' : null; // (frames() falls back to the first anim)
     this.route = o.route || null; this.solid = o.solid ?? true; this.heavy = true; this.light = o.light || null; this.pose = null;
     this.moveTarget = null; this.walkFps = this.walkAnim === 'walk' ? (sprite === 'thug' ? 7 : 8) : 10; this.isEnemy = !!o.enemy; this.carry = !!o.carry;
     if (o.idleAnim) this.idle = o.idleAnim;

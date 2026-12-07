@@ -400,8 +400,8 @@ function setupAlley(fresh) {
   if (!flag('bandAlley')) stage.addSpot({ id: 'band', x: 2795, y: 214, label: 'PEGAR', marker: true, col: '#ffffff', markerY: 10, cond: () => !flag('bandAlley'), fn: () => { setFlag('bandAlley'); give('bandagem'); } });
   if (!flag('alleyFight')) stage.trigger({ x0: 2680, x1: 9999, fn: () => alleyFight() });
   else if (isActive('vigia')) progress('vigia', 'beco');
-  if (!flag('bossDone')) stage.trigger({ x0: 3040, x1: 9999, cond: () => flag('alleyFight'), fn: () => bossIntro() });
-  else if (!flag('bilheteTaken')) dropBilhete(3150);
+  if (!flag('bossDone')) { spawnVigia(); stage.trigger({ x0: 3040, x1: 9999, cond: () => flag('alleyFight'), fn: () => bossIntro() }); }
+  else { downedVigia(); if (!flag('bilheteTaken')) dropBilhete(bilheteX()); }
   if (!fresh && !flag('alleyFight')) hud.hint('Siga pelo beco até o Galpão 9.', 4);
 }
 function alleyFight() {
@@ -425,9 +425,20 @@ function runAlley() {
     }
   });
 }
+// the Vigia stands guard at the Galpão 9 door from the moment the alley loads…
+function spawnVigia() {
+  return stage.find('vigiaB') || stage.add(new NPC('vigiaB', 'vigia', 3220, 200, { idle: 'guard', facing: -1, enemy: true }));
+}
+// …and stays down on the ground once beaten (also after a reload)
+function downedVigia(v) {
+  v ||= stage.find('vigiaB') || stage.add(new NPC('vigiaB', 'vigia', data.flags.vigiaX || 3180, data.flags.vigiaY || 204, { facing: -1 }));
+  v.pose = v.idle = 'defeated'; v.solid = false; v.isEnemy = false; v.barks = null; v.h = 40;
+  return v;
+}
+const bilheteX = () => (data.flags.vigiaX || 3180) - 22;
 function bossIntro() {
   cs.play(async (c) => {
-    const v = new NPC('vigiaB', 'vigia', 3220, 200, { idle: 'guard', facing: -1, enemy: true }); cs.add(v);
+    const v = spawnVigia(); cs.actors.set('vigiaB', v); v.facing = -1;
     c.cam(3150, 2.2); await c.move('gui', { x: 3060, y: 204 }, 60); c.face('gui', 1);
     progress('vigia', 'galpao');
     await say('vigia', 'Teimoso. Devia ter ficado no chão.');
@@ -437,20 +448,18 @@ function bossIntro() {
   }).then(() => runBoss());
 }
 function runBoss() {
-  const v = stage.find('vigiaB') || cs.add(new NPC('vigiaB', 'vigia', 3200, 204, { idle: 'guard', facing: -1, enemy: true }));
+  const v = spawnVigia();
   encounter([v], { id: 'boss', enemies: ['vigia'], music: 'boss', canFlee: false, intro: '* O VIGIA bloqueia a porta do Galpão 9.', noFlee: '* Você não pode fugir!' })
     .then((r) => { if (r === 'win') afterBoss(v); });
 }
 function afterBoss(v) {
   stopMusic(1.5); setFlag('bossDone');
-  const x = v.x || 3150; v.remove = true; cs.actors.delete('vigiaB');
+  setFlag('vigiaX', Math.round(v.x)); setFlag('vigiaY', Math.round(v.y)); downedVigia(v); cs.actors.delete('vigiaB');
   cs.play(async (c) => {
-    c.cam(x, 2); await c.wait(0.6);
-    const d = new NPC('vigiaDown', 'vigia', x, 206, { solid: false }); d.pose = 'defeated'; d.idle = 'defeated'; d.h = 40; cs.add(d);
+    c.cam(v.x, 2); await c.wait(0.6);
     await say('vigia', 'Heh... tarde demais, garoto...');
     await say('vigia', 'Ela já... tá com o Chefe.');
-    d.remove = true;
-  }).then(() => { dropBilhete(x); autosave('boss', true); });
+  }).then(() => { dropBilhete(bilheteX()); autosave('boss', true); });
 }
 function dropBilhete(x) {
   stage.addSpot({ id: 'bilhete', x, y: 208, label: 'PEGAR', marker: true, col: '#ffffff', markerY: 10, cond: () => !flag('bilheteTaken'), fn: () => finale() });
@@ -466,7 +475,7 @@ function finale() {
     await say('gui', 'O porto...');
     // somewhere else
     await c.fade(true, 1.2); stopMusic(0.5);
-    const p = P(); const keep = { x: p.x, y: p.y }; p.alpha = 0;
+    const p = P(); const keep = { x: p.x, y: p.y }; p.alpha = 0; const vd = stage.find('vigiaB'); if (vd) vd.alpha = 0;
     lighting.set(0.97, '#010003', true); lighting.blackout = true; weather.set(0.15, 0.2); setRain(0.15);
     const fe = new NPC('feShadow', 'fe', 3292, 214, { idle: 'side', solid: false }); fe.tintA = 0; cs.add(fe);
     const bulb = { x: 3292, y: 150, r: 38, col: '#ffcf90', a: 0.85, keep: true, prio: 9 }; lighting.extra.push(bulb);
@@ -476,7 +485,7 @@ function finale() {
     for (let i = 0; i < 40 && !cs.skipping; i++) { bulb.x = 3292 + Math.sin(i / 6) * 10; await c.wait(0.05); }
     await narrate('Uma voz fraca, quase um sussurro: — ...Gui...');
     await c.fade(true, 1.2);
-    lighting.extra.splice(lighting.extra.indexOf(bulb), 1); fe.remove = true; lighting.blackout = false; p.alpha = 1; p.x = keep.x; p.y = keep.y;
+    lighting.extra.splice(lighting.extra.indexOf(bulb), 1); fe.remove = true; lighting.blackout = false; p.alpha = 1; if (vd) vd.alpha = 1; p.x = keep.x; p.y = keep.y;
     lighting.set(0.76, '#05030c', true); weather.set(0.6, 0.7); setRain(0.6);
     c.camNow(p.x); await c.fade(false, 1.0);
     c.music('sad', 1);
@@ -487,12 +496,13 @@ function finale() {
     // chapter rewards, then the end screen
     data.step = 'done'; data.completed = true; addXP(250, 'chapter'); addMoney(100);
     autosave('chapter', true);
+    events.emit('chapter-complete');
     await showChapterComplete({ xp: 250, money: 100 });
     document.getElementById('fade').classList.remove('on');
     quitToTitle(true);
   });
 }
 function setupDone() {
-  lighting.set(0.76, '#05030c'); playMusic('sad', 2);
+  lighting.set(0.76, '#05030c'); playMusic('sad', 2); downedVigia();
   objective('A NOITE DO PEDIDO', 'Capítulo 2 em breve. Obrigado por jogar!');
 }

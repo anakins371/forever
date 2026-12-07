@@ -15,6 +15,7 @@ import { initFlow, updateFlow } from './systems/flow.js';
 import { battle } from './battle/battle.js';
 import { heart, projectiles } from './battle/arena.js';
 import { hud } from './ui/hud.js';
+import { initAchievements } from './systems/achievements.js';
 import { showTitle, showAnalyzing } from './ui/menus.js';
 
 const canvas = document.getElementById('game');
@@ -81,7 +82,7 @@ function renderWorld() {
 
 // ---------------------------------------------------------------- boot
 async function boot() {
-  loadSettings(); resize(); await loadSprites(); initInput(); hud.init(); initFlow();
+  loadSettings(); resize(); await loadSprites(); initInput(); hud.init(); initFlow(); initAchievements();
   try { await screen.orientation?.lock?.('landscape'); } catch (e) { /* only allowed when installed */ }
   weather.set(0.45, 0.4);
   requestAnimationFrame(frame);

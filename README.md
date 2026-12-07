@@ -51,6 +51,8 @@ Teclado (só para testar no computador): **WASD/setas** movem (e movem o coraç�
 | Missões | "MISSÃO ATUAL" no HUD. Ao terminar, aparece "MISSÃO CONCLUÍDA" com a recompensa |
 | Investigação | Liberada pela primeira pista. Ficha da PISTA #01 com localização, descrição, símbolo e possível conexão. Os campos são preenchidos conforme a história avança. Dá para virar a foto e examinar o símbolo |
 | Diálogos e cutscenes | Caixa com retrato, efeito máquina de escrever e toque para avançar. Cutscenes com barras de cinema, câmera, atores, música e opção de pular |
+| Conquistas | 10 conquistas guardadas no aparelho (valem para todos os saves): Primeiro Round, Intocável (vencer capangas sem levar dano), Nem um Arranhão (vencer o Vigia sem levar dano), Mão Certeira (10 golpes PERFEITO), Lábia (convencer um capanga a fugir), Gente Boa (falar com os 5 moradores), Por Conta da Casa, Olhar de Detetive, Levanta, Gui (perder e vencer a revanche) e A Noite do Pedido (concluir o capítulo). Aviso na tela ao desbloquear, aba CONQUISTAS no menu do jogo e botão de troféu na tela-título |
+| Cenário | Pintado em alta resolução (mesmo nível de detalhe dos personagens) e em escala real: tijolos, calçada, paralelepípedos, fachadas de dois andares com janelas, cortinas e vitrines, balaustrada, prédios ao fundo e objetos (postes, banco, chafariz, carrinho de pipoca, caçamba, caixotes). Uma textura leve dá aspecto de material às superfícies |
 
 ## Capítulo 1 — fluxo
 

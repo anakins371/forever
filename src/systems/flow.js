@@ -28,7 +28,7 @@ export function startNewGame(slot) {
 export function loadGame(slot) {
   const d = loadSlot(slot);
   if (!d) { toast('Não foi possível carregar este save', 'red'); return; }
-  game.slot = slot; game.data = d; enterGame();
+  game.slot = slot; game.data = d; enterGame(); events.emit('game-loaded');
 }
 function enterGame() {
   battle.abort(); closeAllScreens(); closeDialogue(); fx.clear(); cs.actors.clear(); game.npcTalk = false;

@@ -22,6 +22,7 @@ import { gangSymbol } from '../art/scenery.js';
 import { startNewGame, loadGame, quitToTitle, retryCheckpoint } from '../systems/flow.js';
 import { setFlag, flag } from '../core/game.js';
 import { toast } from './toast.js';
+import { achList, achCount, ACH } from '../systems/achievements.js';
 
 const ov = () => document.getElementById('overlay');
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
@@ -66,7 +67,7 @@ export function showTitle() {
       <button class="tbtn" data-a="load"><span class="ti">${icon('scroll')}</span><span class="tl">CARREGAR</span></button>
       <button class="tbtn" data-a="settings"><span class="ti">${icon('gear')}</span><span class="tl">CONFIGURAÇÕES</span></button>
       <button class="tbtn" data-a="exit"><span class="ti">⏻</span><span class="tl">SAIR</span></button>
-    </div></div>`;
+    </div></div><button class="tach" data-a="ach">${icon('trophy')}<span>${achCount()}/${ACH.length}</span></button>`;
   const cont = el.querySelector('[data-a=continue]');
   if (!last) { cont.classList.add('off'); cont.querySelector('small').textContent = 'NENHUM SAVE ENCONTRADO'; }
   else { const m = listSlots()[last - 1].meta; cont.querySelector('small').textContent = `SAVE ${last} · CAP ${m.chapter} · NV ${m.level}`; }
@@ -76,6 +77,7 @@ export function showTitle() {
   tap(el.querySelector('[data-a=load]'), () => { if (!any) { sfx('denied'); toast('NENHUM SAVE ENCONTRADO'); return; } sfx('click'); showSlots('load'); });
   tap(el.querySelector('[data-a=settings]'), () => { sfx('click'); showSettings(); });
   tap(el.querySelector('[data-a=exit]'), () => { sfx('click'); exitGame(); });
+  tap(el.querySelector('[data-a=ach]'), () => { sfx('click'); showAchievements(); });
   layoutTitle(); startTitleFx(); playMusic('title', 1.5);
 }
 function layoutTitle() {
@@ -220,7 +222,7 @@ export function showPause() {
 }
 
 // ================================================================ GAME MENU
-const GTABS = [['char', 'PERSONAGEM', 'user'], ['inv', 'INVENTÁRIO', 'bag'], ['quests', 'MISSÕES', 'scroll'], ['clues', 'INVESTIGAÇÃO', 'search']];
+const GTABS = [['char', 'PERSONAGEM', 'user'], ['inv', 'INVENTÁRIO', 'bag'], ['quests', 'MISSÕES', 'scroll'], ['clues', 'INVESTIGAÇÃO', 'search'], ['ach', 'CONQUISTAS', 'trophy']];
 export function showGameMenu(tab = 'char', opt = {}) {
   if (!game.state.push(S.MENU)) return; showControls(false); game.paused = true;
   const el = screen('gmenu'); let cur = tab, cat = 'consumable', sel = null, clueSel = opt.clue || null, flipped = !!opt.flip;
@@ -258,6 +260,7 @@ export function showGameMenu(tab = 'char', opt = {}) {
         <ul>${Q.steps.map((st) => { const done = s.steps[st.id]; const n = s.count[st.id] || 0; const isCur = !done && s.state === 'active' && Q.steps.find((x) => !s.steps[x.id]) === st; return `<li class="${done ? 'ok' : isCur ? 'cur' : 'todo'}">${done ? '✔' : isCur ? '▸' : '·'} ${esc(st.text)}${st.count && !done ? ` (${n}/${st.count})` : ''}</li>`; }).join('')}</ul>
         <div class="qr">RECOMPENSA: ${Q.reward.xp ? Q.reward.xp + ' XP' : ''}${Q.reward.money ? ' · ' + Q.reward.money + ' MOEDAS' : ''}</div></div>`; }).join('') : '<div class="iempty">Nenhuma missão ainda.</div>'}</div>`;
     }
+    if (cur === 'ach') return achBody();
     // investigation
     const list = clueList(); clueSel ||= list[list.length - 1]?.id; const c = clueSel ? CLUES[clueSel] : null;
     return `<div class="clues"><div class="clist">${list.map((x) => `<button class="citem ${x.id === clueSel ? 'on' : ''}" data-c="${x.id}"><img src="${itemIconURL(x.id === 'foto' ? 'fotografia' : 'bilhete')}" alt=""><div><small>PISTA ${x.num}</small><b>${esc(x.name)}</b></div></button>`).join('')}</div>
@@ -279,6 +282,18 @@ export function showGameMenu(tab = 'char', opt = {}) {
     });
   };
   render(); return { el, close };
+}
+
+// ---- achievements (game menu tab + title screen) ----
+function achBody() {
+  const L = achList();
+  return `<div class="achs"><div class="ach-h">CONQUISTAS <b>${achCount()} / ${ACH.length}</b></div><div class="ach-grid">${L.map((a) => `<div class="ach ${a.got ? 'got' : ''}">
+    <span class="ai">${icon(a.got ? a.icon : 'lock')}</span><div class="ad"><b>${esc(a.name)}</b><small>${esc(a.desc)}</small>
+    ${a.got ? `<em>${fmtDate(a.got).slice(0, 10)}</em>` : a.goal ? `<i class="ap"><i style="transform:scaleX(${a.n / a.goal})"></i></i><em>${a.n} / ${a.goal}</em>` : ''}</div></div>`).join('')}</div></div>`;
+}
+function showAchievements() {
+  const el = screen('modal achm'); el.innerHTML = `<div class="box panel">${achBody()}<div class="row"><button class="btn primary">FECHAR</button></div></div>`;
+  tap(el.querySelector('button'), () => { sfx('back'); closeScreen(el); });
 }
 
 // ---- item / clue images (drawn, cached) ----

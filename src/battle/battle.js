@@ -45,7 +45,7 @@ export const battle = {
     if (B) this.abort();
     ensureUI();
     return new Promise((resolve) => {
-      B = { def, resolve, st: BS.INTRO, t: 0, turn: 0, msgs: [], trans: true, fade: 0 };
+      B = { def, resolve, st: BS.INTRO, t: 0, turn: 0, msgs: [], trans: true, fade: 0, hits: 0 };
       setup(); audio('battleStart');
       setExplorationControls(false); hud.show(false);
       game.state.clear(S.BATTLE);
@@ -58,7 +58,7 @@ export const battle = {
     if (!B) return;
     game.player?.revive(); game.data.player.hp = maxHp();
     const def = B.def, resolve = B.resolve;
-    B = { def, resolve, st: BS.INTRO, t: TRANS_IN, turn: 0, msgs: [], trans: false, fade: 0 };
+    B = { def, resolve, st: BS.INTRO, t: TRANS_IN, turn: 0, msgs: [], trans: false, fade: 0, hits: 0 };
     setup(); game.state.clear(S.BATTLE); playMusic(def.music || 'combat', 0.3);
   },
   abort() { if (!B) return; const r = B.resolve; cleanup(); r('abort'); },
@@ -211,7 +211,7 @@ function resolveAttack() {
   const lines = [];
   if (dmg <= 0) { audio('attackMiss'); bui.float(e.x, e.y - 40, 'MISS', 'miss'); lines.push('* Você erra o golpe!'); }
   else {
-    e.hp = Math.max(0, e.hp - dmg); e.hurtT = 0.45; e.flash = 1; e.slash = 0.3; audio(g === 'PERFECT' ? 'attackHit' : 'enemyDamage'); input.vibrate(g === 'PERFECT' ? 30 : 15);
+    e.hp = Math.max(0, e.hp - dmg); e.hurtT = 0.45; e.flash = 1; e.slash = 0.3; audio(g === 'PERFECT' ? 'attackHit' : 'enemyDamage'); input.vibrate(g === 'PERFECT' ? 30 : 15); if (g === 'PERFECT') events.emit('perfect');
     bui.float(e.x, e.y - 44, String(dmg), g === 'PERFECT' ? 'dmg crit' : 'dmg');
     lines.push(g === 'PERFECT' ? `* Golpe perfeito! ${dmg} de dano no ${e.name}.` : `* Você acerta o ${e.name}: ${dmg} de dano.`);
     if (e.hp <= 0) { e.dead = true; audio('enemyDefeat'); lines.push(`* O ${e.name} cai e não levanta mais.`); }
@@ -237,7 +237,7 @@ function doAct(e, id) {
     if (id === 'provocar') { e.guard = 1; B.mod.sp = Math.max(B.mod.sp, 1.15); L.push(`* "É só isso que vocês sabem fazer?"`, `* O ${e.name} fica furioso e <b>baixa a guarda</b>. Ele vai atacar mais rápido.`); }
     if (id === 'intimidar') { B.mod.dmg = 0.5; L.push(`* Você encara o ${e.name} sem piscar.`, '* Ele hesita. <b>O próximo ataque vai doer menos.</b>'); }
     if (id === 'conversar') {
-      if (e.hp <= e.maxHp * 0.4) { e.fled = true; audio('menuConfirm'); L.push('* "Some daqui. Eu não quero você. Quero ela."', `* O ${e.name} olha para os lados... e <b>foge</b> pelo beco!`); }
+      if (e.hp <= e.maxHp * 0.4) { e.fled = true; events.emit('enemy-fled'); audio('menuConfirm'); L.push('* "Some daqui. Eu não quero você. Quero ela."', `* O ${e.name} olha para os lados... e <b>foge</b> pelo beco!`); }
       else if (!e.talked) { e.talked = 1; B.mod.dens = 0.7; L.push('* "Pra onde levaram ela?!"', '* "Eu não sei de nada!" Ele está nervoso. <b>Vai atacar com menos vontade.</b>'); }
       else { B.mod.dens = 0.8; L.push('* Ele não quer conversa enquanto ainda está de pé.', '* Talvez, se estiver ferido, ele desista.'); }
     }
@@ -316,7 +316,7 @@ function dodgeStep(dt) {
 }
 function hitHeart(p) {
   const P = game.player; const dmg = p.dmg;
-  P.hp = Math.max(0, P.hp - dmg); P.syncData(); heart.inv = HEART_INV; B.shake = 0.18;
+  P.hp = Math.max(0, P.hp - dmg); P.syncData(); heart.inv = HEART_INV; B.shake = 0.18; B.hits++;
   audio('playerDamage'); input.vibrate(40); bui.hurt(); refreshStats();
   bui.float(heart.x, heart.y - 10, '-' + dmg, 'hurt');
   if (p.kind !== 'blast' && p.kind !== 'body') p.dead = true;
@@ -348,15 +348,15 @@ function victory() {
 }
 function defeat() {
   B.st = BS.DEFEAT; B.t = 0; heart.broken = 0; projectiles.clear(); bui.phase('defeat'); bui.caption(''); bui.joy(false); drag.id = null;
-  stopMusic(0.2); audio('playerDefeat'); game.data.stats.deaths++;
+  stopMusic(0.2); audio('playerDefeat'); game.data.stats.deaths++; events.emit('battle-lost', { id: B.def.id });
 }
 function endBattle(result) { B.result = result; bui.hidePanel(); B.st = BS.END; B.t = 0; bui.show(false); }
 function finish() {
-  const r = B.resolve, result = B.result, def = B.def, rewards = B.rewards;
+  const r = B.resolve, result = B.result, def = B.def, rewards = B.rewards, hits = B.hits;
   cleanup();
   game.state.clear(S.EXPLORATION); setExplorationControls(true); hud.show(true);
   battle.post.a = 1;
-  events.emit('battle-end', { id: def.id, result, rewards });
+  events.emit('battle-end', { id: def.id, result, rewards, hits });
   r(result);
 }
 

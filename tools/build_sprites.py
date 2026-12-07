@@ -35,15 +35,14 @@ SHEETS = {
     'capture': ('captura.jpg', (36, 40, 46), 10, 100 / 875, {'shadow': (22, 27, 31), 'stol': 5}),
     # third batch: every sheet scaled from its own standing reference frame
     'gui_idle': ('gui_parado.jpg', (22, 21, 26), 6, G, {'shadow': (15, 14, 20), 'stol': 4}),
-    'gui_run2': ('gui_correndo.jpg', (17, 16, 21), 6, G, {'shadow': (11, 10, 15), 'stol': 4}),
     'gui_talk': ('gui_conversando.jpg', (19, 18, 23), 6, G, {'shadow': (13, 12, 17), 'stol': 4}),
     'gui_scare': ('gui_susto.jpg', (22, 21, 27), 6, G, {'shadow': (15, 14, 20), 'stol': 4}),
     'fe_back2': ('fe_costas.jpg', (37, 39, 44), 8, 93 / 609, {'shadow': (25, 27, 31), 'stol': 5}),
     'vig_guard': ('vigia_guarda.jpg', (29, 39, 41), 6, VIG, {'shadow': (20, 28, 31), 'stol': 4}),
     'vig_walk': ('vigia_andando.jpg', (29, 41, 41), 6, VIG, {'shadow': (20, 30, 31), 'stol': 4}),
     'vig_hit': ('vigia_socando.jpg', (29, 40, 42), 6, VIG, {'shadow': (20, 29, 31), 'stol': 4}),
-    # fourth batch: Gui walking / picking something up (same generator scale; walk frame ≈ 96% of standing)
-    'gui_walk3': ('gui_andando3.jpg', (22, 21, 26), 6, G, {'shadow': (15, 14, 20), 'stol': 4}),
+    # fourth batch: Gui's stride (walk and run share it, run plays faster) / picking something up (same generator scale; walk frame ≈ 96% of standing)
+    'gui_walk3': ('gui_correndo.jpg', (22, 21, 26), 6, G, {'shadow': (15, 14, 20), 'stol': 4}),
     'gui_pick': ('gui_pegando.jpg', (22, 21, 26), 6, G, {'shadow': (15, 14, 20), 'stol': 4}),
     # townsfolk: one panel each of the composite sheet (the popcorn cart and the gate frame are left out)
     'tonho': (CO, CO_BG, 8, None, dict(CO_OPT, box=(236, 95, 600, 325), ref=0)),
@@ -185,12 +184,12 @@ def anchor(f, mode='head'):
 # ---------------------------------------------------------------- base frames
 def base_frames():
     gp = cut_sheet('gui_prop'); fw = cut_sheet('fe_walk2'); fr = cut_sheet('fe_react')
-    gi = cut_sheet('gui_idle'); gr = cut_sheet('gui_run2'); gt = cut_sheet('gui_talk'); gs = cut_sheet('gui_scare')
+    gi = cut_sheet('gui_idle'); gt = cut_sheet('gui_talk'); gs = cut_sheet('gui_scare')
     gw = cut_sheet('gui_walk3'); gk = cut_sheet('gui_pick'); fb = cut_sheet('fe_back2')
     vg = cut_sheet('vig_guard'); vw = cut_sheet('vig_walk'); vh = cut_sheet('vig_hit')
     gui = {
         # (the third idle frame has a cut-out gap in the trousers, so the breathing loop uses two)
-        'front': [gi[0]], 'idle': gi[:2], 'walk': gw[:4], 'run': gr[1:5], 'talk': gt[:5],
+        'front': [gi[0]], 'idle': gi[:2], 'walk': gw[:4], 'run': gw[:4], 'talk': gt[:5],
         'scared': [gs[0]], 'defeated': [gs[1]], 'pick': gk[:3],   # pick: reach, kneel & grab, rise holding it
         'propose': gp[:5],  # 0 standing with the ring box, 1-4 kneeling (closed, opening, open, smiling)
     }

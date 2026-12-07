@@ -2,6 +2,7 @@
 // Gui has NO way to hurt anyone here: there is no attack, dodge or skill state. HP only changes in
 // the BattleScreen (src/battle) or by healing items.
 import { game } from '../core/game.js';
+import { events } from '../core/events.js';
 import { input, setInteract } from '../core/input.js';
 import { sfx } from '../core/audio.js';
 import { fx } from '../world/fx.js';
@@ -75,7 +76,7 @@ export class Player extends Body {
     const it = this.interact; if (!it || this.lockOut > 0) return;
     const o = it.o; this.faceTo(o.x); this.state = 'interact'; this.t = 0.3; this.vx = this.vy = 0; this.lockOut = 0.4;
     sfx('click'); setInteract(null); input.clearAll();
-    if (o.talk) { o.faceTo?.(this.x); game.talkWith = o; o.talk(o); } else { if (o.once !== false) o.done = true; o.fn(o); }
+    if (o.talk) { o.faceTo?.(this.x); game.talkWith = o; events.emit('npc-talk', { id: o.id }); o.talk(o); } else { if (o.once !== false) o.done = true; o.fn(o); }
   }
 
   // ---------------- cutscenes ----------------

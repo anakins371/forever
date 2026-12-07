@@ -2,7 +2,7 @@
 // Painted once into HD canvases (2 canvas px per game px) and drawn by their base point.
 import { game } from '../core/game.js';
 import { makeCanvas, rng } from '../core/util.js';
-import { pixText, gangSymbol } from './scenery.js';
+import { pixText, gangSymbol, h as hd, hsh, shade, bevel, cyl, blob } from './scenery.js';
 
 const HD = 2;
 const cache = new Map();
@@ -36,50 +36,75 @@ export function propCanvas(kind, v = 0) {
 
 const PAINT = {
   lamp(x, w, h) {
-    // ornate iron park lamp
-    R(x, 5, h - 4, 6, 4, '#0c0a10'); R(x, 6, h - 6, 4, 2, '#16121c');
-    R(x, 7, 14, 2, h - 18, '#100d16'); R(x, 7, 14, 1, h - 18, '#2a2434');
-    for (let y = 30; y < h - 10; y += 16) R(x, 6, y, 4, 1, '#1c1824');
-    R(x, 3, 12, 10, 2, '#100d16'); R(x, 2, 10, 12, 2, '#1c1824');
-    R(x, 4, 2, 8, 9, '#3a2a18'); R(x, 5, 3, 6, 7, '#ffe6a8'); R(x, 6, 4, 4, 5, '#fff6d8');
-    R(x, 3, 0, 10, 2, '#100d16'); R(x, 7, -1, 2, 1, '#100d16');
-    R(x, 4, 2, 1, 9, '#100d16'); R(x, 11, 2, 1, 9, '#100d16');
+    // ornate cast-iron park lamp: fluted base, post with collars, scroll arm, glass lantern
+    bevel(x, 4, h - 5, 8, 5, '#16121c', 1.8, 0.5); bevel(x, 5, h - 8, 6, 3, '#1a1622', 1.8, 0.5); bevel(x, 5.5, h - 14, 5, 6, '#14101a', 1.6, 0.5);
+    for (let k = 6; k < 10; k += 1.5) R(x, k, h - 13, hd, 4, '#0a080e');
+    cyl(x, 7, 14, 2, h - 28, '#141018');
+    for (let y = 30; y < h - 14; y += 16) bevel(x, 6, y, 4, 1.5, '#1e1a26', 1.8, 0.5);
+    for (let k = 0; k < 4; k += hd) { R(x, 9 + k, 15 + k * k * 0.4, hd, hd, '#141018'); R(x, 7 - k, 15 + k * k * 0.4, hd, hd, '#141018'); }
+    bevel(x, 3, 11.5, 10, 2, '#1c1824', 1.8, 0.5);
+    // lantern: frame, warm glass, bright mantle, roof and finial
+    R(x, 4, 2.5, 8, 9, '#3a2a18'); R(x, 4.5, 3, 7, 8, '#ffd88a'); R(x, 5.5, 4, 5, 6, '#ffeab8'); R(x, 6.5, 5, 3, 3.5, '#fffaf0');
+    R(x, 4, 2.5, hd, 9, '#100d16'); R(x, 11.5, 2.5, hd, 9, '#100d16'); R(x, 7.75, 2.5, hd, 9, 'rgba(16,13,22,.6)'); R(x, 4, 6.5, 8, hd, 'rgba(16,13,22,.4)');
+    R(x, 3, 1, 10, 1.5, '#16121c'); R(x, 4, 0, 8, 1, '#1e1a26'); R(x, 4, 0, 8, hd, '#3a3446'); R(x, 7.5, -1, 1, 1, '#16121c');
+    R(x, 4.5, 3, hd, 7, 'rgba(255,255,255,.5)');
   },
   bench(x, w, h) {
-    R(x, 2, 4, w - 4, 2, '#3a2418'); R(x, 2, 7, w - 4, 2, '#3a2418'); R(x, 2, 4, w - 4, 1, '#5a3a26'); R(x, 2, 7, w - 4, 1, '#5a3a26');
-    R(x, 0, 11, w, 3, '#4a2e1e'); R(x, 0, 11, w, 1, '#6a4630'); R(x, 0, 14, w, 1, '#1a0e0a');
-    for (const px of [2, w - 5]) { R(x, px, 2, 3, h - 2, '#0e0b12'); R(x, px, 2, 1, h - 2, '#2a2434'); R(x, px - 1, h - 2, 5, 2, '#0e0b12'); }
+    // wooden slats with grain, cast-iron sides
+    for (const y of [3.5, 6.5]) { R(x, 2, y, w - 4, 2.5, '#4a2e1e'); R(x, 2, y, w - 4, hd, '#7a5236'); R(x, 2, y + 2, w - 4, hd, '#22140c'); for (let k = 3; k < w - 4; k += 2.5) if (hsh(k * 2, y * 2, 1) < 0.4) R(x, k, y + 1, 1.5, hd, '#3a2416'); }
+    for (const y of [10.5, 12.5]) { R(x, 0, y, w, 2, '#553522'); R(x, 0, y, w, hd, '#86603e'); R(x, 0, y + 1.5, w, hd, '#22140c'); }
+    for (const px of [2, w - 5]) { cyl(x, px, 2, 3, h - 4, '#100d14'); R(x, px - 1, h - 2.5, 5, 2.5, '#0e0b12'); R(x, px - 1, h - 2.5, 5, hd, '#2a2434'); R(x, px - 0.5, 9.5, 4, 1, '#16121c'); }
+    R(x, 1, h - 0.5, w - 2, hd, 'rgba(0,0,0,.4)');
   },
   fountain(x, w, h) {
-    // two-tier stone fountain seen from the side
-    R(x, 2, h - 14, w - 4, 14, '#2a2434'); R(x, 2, h - 14, w - 4, 2, '#4a4058'); R(x, 2, h - 2, w - 4, 2, '#141018');
-    for (let k = 6; k < w - 6; k += 8) R(x, k, h - 12, 1, 9, '#1c1824');
-    R(x, 4, h - 13, w - 8, 2, '#2a3a6a'); R(x, 6, h - 13, w - 12, 1, '#6a8ad0');
-    R(x, w / 2 - 3, h - 30, 6, 16, '#2a2434'); R(x, w / 2 - 3, h - 30, 1, 16, '#4a4058');
-    R(x, w / 2 - 12, h - 32, 24, 4, '#2e2838'); R(x, w / 2 - 12, h - 32, 24, 1, '#4a4058'); R(x, w / 2 - 10, h - 31, 20, 1, '#5a7ac0');
-    R(x, w / 2 - 1, h - 38, 2, 6, '#2e2838');
+    // two-tier stone fountain: coursed basin, rippling water, pedestal, upper bowl, jet
+    const st = '#2c2636';
+    for (let k = 2; k < w - 2; k += 6) bevel(x, k, h - 13, Math.min(6, w - 2 - k), 11, hsh(k, 1, 9) < 0.5 ? st : '#302a3a', 1.35, 0.55);
+    bevel(x, 1, h - 15, w - 2, 2.5, '#3a3248', 1.5, 0.5); R(x, 2, h - 2, w - 4, 2, '#141018');
+    R(x, 4, h - 13, w - 8, 2, '#24346a'); for (let k = 5; k < w - 6; k += 3) R(x, k + hsh(k, 2, 1), h - 13 + (k % 2) * hd, 1.5, hd, '#8aa8e8');
+    for (let k = 6; k < w - 6; k += 7) R(x, k, h - 9, hd, 5, 'rgba(0,0,0,.3)');
+    cyl(x, w / 2 - 3, h - 30, 6, 16, st); bevel(x, w / 2 - 4, h - 16, 8, 2, '#3a3248');
+    bevel(x, w / 2 - 12, h - 32, 24, 4, '#322c3e', 1.5, 0.5); R(x, w / 2 - 10, h - 31.5, 20, 1, '#4a6ac0'); R(x, w / 2 - 9, h - 31.5, 18, hd, '#9ab8f0');
+    R(x, w / 2 - 12, h - 28, 24, 1, 'rgba(120,150,230,.35)'); for (let k = -11; k < 12; k += 2) R(x, w / 2 + k, h - 27 + hsh(k, 3, 3) * 10, hd, 1.5, 'rgba(160,190,255,.45)'); // dripping sheet
+    cyl(x, w / 2 - 1, h - 38, 2, 6, '#2e2838'); R(x, w / 2 - hd / 2, h - 41, hd, 3, 'rgba(190,210,255,.7)'); R(x, w / 2 - 1, h - 41.5, 2, hd, 'rgba(220,235,255,.6)');
   },
   cart(x, w, h) {
-    // popcorn cart with striped canopy and a warm bulb
-    R(x, 2, 2, w - 4, 6, '#d8d0c8'); for (let k = 2; k < w - 2; k += 6) R(x, k, 2, 3, 6, '#b8303c'); R(x, 1, 8, w - 2, 1, '#6a1a22');
-    R(x, 4, 9, 1, 12, '#2a2632'); R(x, w - 5, 9, 1, 12, '#2a2632');
-    R(x, w / 2 - 1, 9, 2, 3, '#ffe6a8');
-    R(x, 4, 20, w - 8, 12, '#3a2a4a'); R(x, 4, 20, w - 8, 1, '#5a4a6a');
-    R(x, 6, 14, w - 12, 7, 'rgba(255,240,200,.25)'); R(x, 6, 14, w - 12, 7, 'rgba(255,255,255,.05)');
-    for (let k = 0; k < 18; k++) R(x, 7 + (k * 5) % (w - 14), 15 + (k * 3) % 5, 2, 1, '#fff2c8');
-    pixText(x, 'PIPOCA', 6, 24, '#f6c64e');
-    for (const px of [7, w - 9]) { R(x, px - 2, h - 6, 6, 6, '#141018'); R(x, px - 1, h - 5, 4, 4, '#2a2632'); R(x, px, h - 4, 2, 2, '#4a4652'); }
+    // popcorn cart: scalloped striped canopy, glass box full of popcorn, enamel body, spoked wheels
+    for (let k = 1; k < w - 1; k += 3) { const c = (k - 1) % 6 ? '#d8d0c8' : '#b8303c'; R(x, k, 2, 3, 6, c); R(x, k, 2, 3, hd, shade(c, 1.25)); blob(x, k + 1.5, 8, 1.5, 1, c, 0.5); }
+    R(x, 1, 1, w - 2, 1, '#6a1a22'); R(x, 1, 9, w - 2, hd, 'rgba(0,0,0,.4)');
+    cyl(x, 4, 9, 1.5, 12, '#2a2632'); cyl(x, w - 5.5, 9, 1.5, 12, '#2a2632');
+    R(x, w / 2 - 1.5, 9, 3, 2.5, '#ffe6a8'); R(x, w / 2 - 1, 9.5, 2, 1.5, '#fffaf0');
+    // glass box
+    R(x, 5.5, 13, w - 11, 8, '#1a1416'); R(x, 6, 13.5, w - 12, 7, 'rgba(255,232,180,.22)');
+    for (let k = 0; k < 60; k++) { const px = 6.5 + hsh(k, 1, 7) * (w - 14), py = 16 + hsh(k, 2, 7) * 4; R(x, px, py, 1, 1, hsh(k, 3, 7) < 0.5 ? '#fff2c8' : '#f6dc90'); R(x, px, py, hd, hd, '#ffffff'); }
+    R(x, 6, 13.5, w - 12, hd, 'rgba(255,255,255,.5)'); R(x, 7, 14, hd, 6, 'rgba(255,255,255,.35)'); R(x, w / 2, 13.5, hd, 7, '#2a2632');
+    // body
+    bevel(x, 4, 20.5, w - 8, 12, '#4a2a52', 1.4, 0.5); R(x, 5, 22, w - 10, 9, '#3a2244'); R(x, 5, 22, w - 10, hd, '#6a4a7a');
+    pixText(x, 'PIPOCA', 6, 24.5, '#f6c64e'); R(x, 5, 30.5, w - 10, hd, '#c8963a');
+    R(x, w - 4, 22, 3, 1, '#5a5662'); R(x, w - 2, 22, 1, 6, '#5a5662');                         // push handle
+    for (const px of [7, w - 9]) { blob(x, px + 1, h - 3, 3.2, 3.2, '#141018', 0.5); blob(x, px + 1, h - 3, 2.4, 2.4, '#3a3442', 0.5); for (let a = 0; a < 6; a++) R(x, px + 1 + Math.cos(a) * 1.6, h - 3 + Math.sin(a) * 1.6, hd, hd, '#141018'); R(x, px + 0.5, h - 3.5, 1, 1, '#8a8496'); }
   },
-  bin(x, w, h) { R(x, 1, 2, w - 2, h - 2, '#1e2a24'); R(x, 0, 1, w, 2, '#2a3a32'); for (let k = 2; k < w - 1; k += 2) R(x, k, 4, 1, h - 6, '#16201c'); R(x, 1, h - 1, w - 2, 1, '#0a0e0c'); },
+  bin(x, w, h) { bevel(x, 1, 2, w - 2, h - 2, '#1e2a24', 1.4, 0.5); bevel(x, 0, 1, w, 2, '#2a3a32', 1.5, 0.5); for (let k = 2; k < w - 1; k += 1.5) R(x, k, 4, hd, h - 6, '#16201c'); R(x, 1, h - 1, w - 2, 1, '#0a0e0c'); },
   dumpster(x, w, h) {
-    R(x, 2, 6, w - 4, h - 8, '#1e3428'); R(x, 2, 6, w - 4, 1, '#2e4a3a'); R(x, 0, 3, w, 4, '#16261e'); R(x, 0, 3, w, 1, '#2e4a3a');
-    for (let k = 6; k < w - 6; k += 7) R(x, k, 9, 1, h - 12, '#142218');
-    R(x, 4, h - 2, 4, 2, '#0a0a0c'); R(x, w - 8, h - 2, 4, 2, '#0a0a0c');
-    R(x, 10, 12, 10, 6, '#c8c0a0'); R(x, 11, 13, 8, 1, '#2a2a2a'); R(x, 11, 15, 6, 1, '#2a2a2a');
+    // steel dumpster: ribbed body, lid, rust, sticker, casters, a bag poking out
+    blob(x, 12, 4, 5, 3, '#0e0d12', 0.5); R(x, 9, 2.5, 3, hd, '#2a2832');
+    bevel(x, 2, 6, w - 4, h - 8, '#1e3428', 1.35, 0.5);
+    for (let k = 6; k < w - 6; k += 7) { R(x, k, 8, 1.5, h - 12, '#25402f'); R(x, k, 8, hd, h - 12, '#38583f'); R(x, k + 1.5, 8, hd, h - 12, '#10201a'); }
+    for (let k = 0; k < 30; k++) { const px = 3 + hsh(k, 1, 4) * (w - 6), py = 8 + hsh(k, 2, 4) * (h - 12); R(x, px, py, hd + hsh(k, 3, 4), hd, '#4a2e1c'); }
+    bevel(x, 0, 3, w, 4, '#16261e', 1.6, 0.5); R(x, 3, 3.5, w - 6, hd, '#3e5e4a');
+    R(x, 10, 12, 10, 6, '#c8c0a0'); R(x, 10, 12, 10, hd, '#e8e0c8'); R(x, 11, 13.5, 8, hd, '#2a2a2a'); R(x, 11, 15, 6, hd, '#2a2a2a'); R(x, 11, 16.5, 7, hd, '#a02a2a');
+    for (const px of [4, w - 8]) { R(x, px, h - 2.5, 4, 2.5, '#0a0a0c'); blob(x, px + 2, h - 1.2, 1.4, 1.2, '#2a2a30', 0.5); }
   },
   crates(x, w, h) {
-    const box = (px, py, s) => { R(x, px, py, s, s, '#3a2a1a'); R(x, px, py, s, 1, '#5a4228'); R(x, px, py + s - 1, s, 1, '#1a120a'); R(x, px, py, 1, s, '#1a120a'); R(x, px + s - 1, py, 1, s, '#1a120a'); for (let k = 3; k < s - 2; k += 4) R(x, px + 1, py + k, s - 2, 1, '#2a1e12'); };
+    // wooden crates: planks with grain, dark gaps, nailed corner braces, a stencil
+    const box = (px, py, s) => {
+      R(x, px, py, s, s, '#1a120a');
+      for (let k = 0; k < s - 1; k += 3.5) { const c = shade('#3e2c1a', 0.85 + hsh(px + k * 2, py, 1) * 0.3); R(x, px + hd, py + hd + k, s - 1, 3, c); R(x, px + hd, py + hd + k, s - 1, hd, shade(c, 1.35)); for (let g = 2; g < s - 2; g += 3) if (hsh(g * 2, k + py, 3) < 0.5) R(x, px + g, py + 1.5 + k, 2, hd, shade(c, 0.75)); }
+      R(x, px, py, 1.5, s, '#4a3420'); R(x, px + s - 1.5, py, 1.5, s, '#2e2012'); R(x, px, py, s, 1.5, '#4a3420'); R(x, px, py + s - 1.5, s, 1.5, '#2e2012');
+      for (const [a, b2] of [[0.5, 0.5], [s - 1, 0.5], [0.5, s - 1], [s - 1, s - 1]]) R(x, px + a, py + b2, hd, hd, '#8a8490');
+    };
     box(1, h - 14, 14); box(15, h - 14, 14); box(8, h - 26, 12);
+    x.globalAlpha = 0.55; pixText(x, 'P7', 4, h - 9, '#c8b890', 0.75); x.globalAlpha = 1;
   },
   van(x, w, h) {
     // black van with tinted windows

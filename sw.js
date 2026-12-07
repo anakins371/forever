@@ -1,5 +1,5 @@
 // Service worker: cache-first for offline play (PWA). Bump VERSION when files change.
-const VERSION = 'ft-v8';
+const VERSION = 'ft-v9';
 const FILES = [
   './',
   'index.html',
@@ -37,6 +37,7 @@ const FILES = [
   'src/entities/player.js',
   'src/main.js',
   'src/story/chapter1.js',
+  'src/systems/achievements.js',
   'src/systems/cutscene.js',
   'src/systems/dialogue.js',
   'src/systems/flow.js',

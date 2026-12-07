@@ -8,6 +8,24 @@ const PAL = {
   t: '#c89a6a', T: '#8a6a44', h: '#e8d8b0', l: '#4a3a2a',
 };
 const GRID = {
+  trophy: [
+    '................',
+    '..oooooooooooo..',
+    '.oooFYyyyyyyooo.',
+    'oyooFyyyyyyygoyo',
+    'oyooFyyyyyyygoyo',
+    'oyooFyyyyyyygoyo',
+    '.oyoFyyyyyyygoo.',
+    '..ooFyyyyyyygo..',
+    '....oyyyyyygo...',
+    '.....ooyyyoo....',
+    '.......oyo......',
+    '.......oyo......',
+    '.....ooyyyoo....',
+    '....oggggggo....',
+    '....oooooooo....',
+    '................',
+  ],
   fist: [
     '................',
     '.....oooooo.....',
